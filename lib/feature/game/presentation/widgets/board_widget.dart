@@ -1,0 +1,139 @@
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+
+import '../../../../core/constants/board_constants.dart';
+import '../../../../core/widgets/scale_button.dart';
+import '../../domain/entities/piece.dart';
+import '../../domain/entities/position.dart';
+import '../controllers/game_controller.dart';
+import 'board_painter.dart';
+import 'piece_widget.dart';
+
+/// Renders the entire 5×12 军棋 board.
+///
+/// The board is laid out using a [LayoutBuilder] so it always fits the
+/// available space without scrolling.
+class BoardWidget extends StatelessWidget {
+  const BoardWidget({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = Get.find<GameController>();
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cellW = constraints.maxWidth / BoardConstants.cols;
+        final cellH = constraints.maxHeight / BoardConstants.rows;
+        final cellSize = cellW < cellH ? cellW : cellH;
+
+        return Center(
+          child: SizedBox(
+            width: cellSize * BoardConstants.cols,
+            height: cellSize * BoardConstants.rows,
+            child: Stack(
+              children: [
+                // ── Board background (painter) ────────────────────────
+                Obx(
+                  () => CustomPaint(
+                    painter: BoardPainter(
+                      cellSize: cellSize,
+                      selectedPosition: controller.selectedPiece.value?.position,
+                      validMovePositions: controller.validMoves.toList(),
+                    ),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+
+                // ── Invisible tap layer (one ScaleButton per cell) ────
+                _TapLayer(controller: controller, cellSize: cellSize),
+
+                // ── Pieces layer ──────────────────────────────────────
+                Obx(
+                  () => Stack(
+                    children: _buildPieces(
+                      controller.pieces,
+                      controller.currentTurn.value,
+                      cellSize,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  List<Widget> _buildPieces(
+    List<Piece> pieces,
+    dynamic viewerCamp,
+    double cellSize,
+  ) {
+    final padding = cellSize * 0.09;
+    return [
+      for (final p in pieces)
+        if (p.isAlive)
+          Positioned(
+            left: p.position.col * cellSize + padding,
+            top: p.position.row * cellSize + padding,
+            child: PieceWidget(
+              piece: p,
+              cellSize: cellSize,
+              isVisible: p.camp == viewerCamp || p.isRevealed,
+            ),
+          ),
+    ];
+  }
+}
+
+/// A grid of transparent tap zones, one per valid board cell.
+class _TapLayer extends StatelessWidget {
+  const _TapLayer({required this.controller, required this.cellSize});
+
+  final GameController controller;
+  final double cellSize;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (int row = 0; row < BoardConstants.rows; row++)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (int col = 0; col < BoardConstants.cols; col++)
+                _TapCell(
+                  pos: Position(row, col),
+                  controller: controller,
+                  size: cellSize,
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+class _TapCell extends StatelessWidget {
+  const _TapCell({
+    required this.pos,
+    required this.controller,
+    required this.size,
+  });
+
+  final Position pos;
+  final GameController controller;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final isMountain = BoardConstants.isMountain(pos);
+    return ScaleButton(
+      onTap: isMountain ? null : () => controller.onCellTapped(pos),
+      child: SizedBox(width: size, height: size),
+    );
+  }
+}
+
