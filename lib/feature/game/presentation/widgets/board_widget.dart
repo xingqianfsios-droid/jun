@@ -79,14 +79,17 @@ class BoardWidget extends StatelessWidget {
     List<Piece> pieces,
     double cellSize,
   ) {
-    final padding = cellSize * 0.09;
+    final pieceW = cellSize * 0.72;
+    final pieceH = cellSize * 0.88;
+    final padX = (cellSize - pieceW) / 2;
+    final padY = (cellSize - pieceH) / 2;
     return [
       for (final p in pieces)
         if (p.isAlive)
           AnimatedPositioned(
             key: ValueKey(p.id),
-            left: p.position.col * cellSize + padding,
-            top: p.position.row * cellSize + padding,
+            left: p.position.col * cellSize + padX,
+            top: p.position.row * cellSize + padY,
             duration: const Duration(milliseconds: 250),
             curve: Curves.easeOutCubic,
             child: PieceWidget(
