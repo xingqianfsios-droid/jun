@@ -9,6 +9,7 @@ import '../../domain/enums/piece_type.dart';
 import '../../engine/ai_player.dart';
 import '../../engine/battle_engine.dart';
 import '../../engine/board_initializer.dart';
+import '../../engine/game_sounds.dart';
 import '../../engine/move_validator.dart';
 
 /// Phases of a game session.
@@ -17,8 +18,22 @@ enum GamePhase {
   flipAnimation,
   passTurn,
   battleReveal, // Board-level battle animation (reveal → charge → impact)
-  battleAnimation, // Result overlay displayed
   ended,
+}
+
+/// A snapshot of the board state for undo support.
+class _BoardSnapshot {
+  _BoardSnapshot({
+    required this.pieces,
+    required this.currentTurn,
+    required this.humanCamp,
+    required this.aiCamp,
+  });
+
+  final List<Piece> pieces;
+  final Camp currentTurn;
+  final Camp? humanCamp;
+  final Camp? aiCamp;
 }
 
 /// Central GetX controller that manages all game state.
@@ -41,6 +56,7 @@ class GameController extends GetxController {
   final aiDifficulty = AiDifficulty.medium.obs;
 
   Timer? _aiTimer;
+  Timer? _aiTimerPhase2;
 
   // Battle animation data
   final lastBattleAttacker = Rxn<Piece>();
@@ -56,9 +72,40 @@ class GameController extends GetxController {
   /// so that stale `Future.delayed` callbacks from a previous game are ignored.
   int _gameGeneration = 0;
 
+  // ── Undo support ──────────────────────────────────────────────────────
+  final _undoStack = <_BoardSnapshot>[];
+
+  /// Reactive count of undo-stack frames so Obx widgets can subscribe.
+  /// (A plain getter that short-circuits `&&` would leave Obx with 0 Rx
+  /// subscriptions when the stack is empty, causing a GetX assertion error.)
+  final undoStackSize = 0.obs;
+
+  /// Whether undo is available.
+  ///
+  /// Both [undoStackSize] and [phase] are always evaluated before the `&&`
+  /// result so Obx always subscribes to at least one Rx variable.
+  bool get canUndo {
+    final hasFrames = undoStackSize.value > 0;
+    final isPlaying = phase.value == GamePhase.playing;
+    return hasFrames && isPlaying;
+  }
+
+  // ── Battle statistics ─────────────────────────────────────────────────
+  final redCaptured = 0.obs; // pieces red has captured
+  final blueCaptured = 0.obs; // pieces blue has captured
+  final totalMoves = 0.obs;
+
+  /// Whether the stats panel is visible.
+  final showStats = false.obs;
+
+  /// Sound enabled toggle (reactive for UI).
+  final soundEnabled = true.obs;
+
   @override
   void onClose() {
     _aiTimer?.cancel();
+    _aiTimerPhase2?.cancel();
+    GameSounds.dispose();
     super.onClose();
   }
 
@@ -67,6 +114,7 @@ class GameController extends GetxController {
   /// Resets the board and starts a new game.
   void initGame() {
     _aiTimer?.cancel();
+    _aiTimerPhase2?.cancel();
     _gameGeneration++;
     pieces.value = BoardInitializer.createInitialPieces();
     currentTurn.value = Camp.red;
@@ -82,6 +130,12 @@ class GameController extends GetxController {
     battleEffectPosition.value = null;
     battleEffectKey.value = 0;
     aiHighlightPosition.value = null;
+    _undoStack.clear();
+    undoStackSize.value = 0;
+    redCaptured.value = 0;
+    blueCaptured.value = 0;
+    totalMoves.value = 0;
+    showStats.value = false;
   }
 
   /// Called when the user taps a board cell at [pos].
@@ -96,6 +150,8 @@ class GameController extends GetxController {
     // ── Flip: tap any unrevealed piece → flip it (costs a turn) ─────
     // Both camps' pieces can be flipped by either player (暗棋 variant rule).
     if (tapped != null && !tapped.isRevealed) {
+      // Only save snapshot if camp is already assigned (first flip cannot be undone).
+      if (humanCamp.value != null) _saveSnapshot();
       _executeFlip(tapped);
       return;
     }
@@ -108,6 +164,7 @@ class GameController extends GetxController {
 
     // ── A piece is selected; tap a valid move target ────────────────
     if (validMoves.contains(pos)) {
+      _saveSnapshot();
       if (tapped == null) {
         _executeMove(selected, pos);
       } else if (tapped.camp != selected.camp) {
@@ -126,6 +183,30 @@ class GameController extends GetxController {
     }
   }
 
+  /// Undo the last human move (reverts to previous board state).
+  void undo() {
+    if (_undoStack.isEmpty) return;
+    if (phase.value != GamePhase.playing) return;
+    // Don't allow undo during AI turn
+    if (aiCamp.value != null && currentTurn.value == aiCamp.value) return;
+
+    _aiTimer?.cancel();
+    _aiTimerPhase2?.cancel();
+    final snapshot = _undoStack.removeLast();
+    undoStackSize.value = _undoStack.length;
+    pieces.value = snapshot.pieces;
+    currentTurn.value = snapshot.currentTurn;
+    humanCamp.value = snapshot.humanCamp;
+    aiCamp.value = snapshot.aiCamp;
+    _clearSelection();
+    phase.value = GamePhase.playing;
+  }
+
+  /// Toggle stats panel visibility.
+  void toggleStats() {
+    showStats.value = !showStats.value;
+  }
+
   /// Called after the "Pass to X" interstitial is confirmed.
   void confirmPassTurn() {
     if (phase.value == GamePhase.passTurn) {
@@ -134,6 +215,20 @@ class GameController extends GetxController {
   }
 
   // ── Private helpers ────────────────────────────────────────────────────
+
+  void _saveSnapshot() {
+    _undoStack.add(_BoardSnapshot(
+      pieces: pieces.map((p) => p.copyWith()).toList(),
+      currentTurn: currentTurn.value,
+      humanCamp: humanCamp.value,
+      aiCamp: aiCamp.value,
+    ));
+    // Limit undo depth to 20 to avoid unbounded memory growth.
+    if (_undoStack.length > 20) {
+      _undoStack.removeAt(0);
+    }
+    undoStackSize.value = _undoStack.length;
+  }
 
   /// Replaces a piece in the list with an updated copy.
   void _updatePiece(Piece old, Piece updated) {
@@ -146,6 +241,7 @@ class GameController extends GetxController {
   void _executeFlip(Piece piece) {
     _updatePiece(piece, piece.copyWith(isRevealed: true));
     _clearSelection();
+    totalMoves.value++;
 
     // First flip determines the human player's camp.
     if (humanCamp.value == null) {
@@ -153,9 +249,13 @@ class GameController extends GetxController {
       aiCamp.value = piece.camp.opponent;
     }
 
+    GameSounds.playFlip();
+
     // Brief delay for flip animation before switching turns.
     phase.value = GamePhase.flipAnimation;
+    final gen = _gameGeneration;
     Future.delayed(const Duration(milliseconds: 600), () {
+      if (_gameGeneration != gen) return;
       if (phase.value != GamePhase.flipAnimation) return;
       _nextTurn();
     });
@@ -186,6 +286,8 @@ class GameController extends GetxController {
   void _executeMove(Piece piece, Position target) {
     _updatePiece(piece, piece.copyWith(position: target));
     _clearSelection();
+    totalMoves.value++;
+    GameSounds.playMove();
     _nextTurn();
   }
 
@@ -195,6 +297,8 @@ class GameController extends GetxController {
     final attackerId = attacker.id;
     final defenderId = defender.id;
     final gen = _gameGeneration;
+
+    totalMoves.value++;
 
     // Pre-compute overlay display data.
     final revealedAttacker = attacker.copyWith(isRevealed: true);
@@ -226,17 +330,21 @@ class GameController extends GetxController {
       battleEffectPosition.value = targetPos;
       battleEffectKey.value++;
 
+      GameSounds.playCapture();
+
       switch (outcome) {
         case BattleOutcome.attackerWins:
           _updatePieceById(
             defenderId,
             (p) => p.copyWith(isAlive: false),
           );
+          _addCaptureCount(attacker.camp);
         case BattleOutcome.defenderWins:
           _updatePieceById(
             attackerId,
             (p) => p.copyWith(isAlive: false),
           );
+          _addCaptureCount(defender.camp);
         case BattleOutcome.bothDie:
           _updatePieceById(
             attackerId,
@@ -259,6 +367,14 @@ class GameController extends GetxController {
         _nextTurn();
       });
     });
+  }
+
+  void _addCaptureCount(Camp captor) {
+    if (captor == Camp.red) {
+      redCaptured.value++;
+    } else {
+      blueCaptured.value++;
+    }
   }
 
   /// Finds a piece by [id] and applies [transform] to produce the new copy.
@@ -313,7 +429,7 @@ class GameController extends GetxController {
       }
 
       // Phase 2: Execute after a brief highlight delay.
-      _aiTimer = Timer(const Duration(milliseconds: 400), () {
+      _aiTimerPhase2 = Timer(const Duration(milliseconds: 400), () {
         if (_gameGeneration != gen) return;
         if (phase.value != GamePhase.playing) return;
 
@@ -372,6 +488,7 @@ class GameController extends GetxController {
   void _endGame(Camp victoryCamp) {
     winner.value = victoryCamp;
     phase.value = GamePhase.ended;
+    GameSounds.playVictory();
   }
 
   // ── Board query ────────────────────────────────────────────────────────

@@ -12,11 +12,15 @@ class BoardPainter extends CustomPainter {
     required this.cellSize,
     required this.selectedPosition,
     this.aiHighlightPosition,
+    this.validMovePositions = const [],
   });
 
   final double cellSize;
   final Position? selectedPosition;
   final Position? aiHighlightPosition;
+
+  /// Positions reachable by the currently selected piece.
+  final List<Position> validMovePositions;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -229,17 +233,49 @@ class BoardPainter extends CustomPainter {
     }
   }
 
-  // ── Selection / AI highlights ─────────────────────────────────────────
+  // ── Selection / valid-move / AI highlights ────────────────────────────
 
   void _drawHighlights(Canvas canvas) {
-    // Human selection (gold)
+    // Valid-move dots (green semi-transparent fill)
+    for (final pos in validMovePositions) {
+      _drawMoveDot(canvas, pos);
+    }
+
+    // Human selection (gold border)
     if (selectedPosition != null) {
       _drawCellHighlight(canvas, selectedPosition!, const Color(0xFFFFD700));
     }
+
     // AI move indicator (cyan)
     if (aiHighlightPosition != null) {
       _drawCellHighlight(canvas, aiHighlightPosition!, const Color(0xFF00BCD4));
     }
+  }
+
+  /// Small filled circle in the centre of a reachable cell.
+  void _drawMoveDot(Canvas canvas, Position pos) {
+    final center = _center(pos.row, pos.col);
+    final r = cellSize * 0.14;
+
+    // Soft background mask so the dot reads clearly over board lines.
+    canvas.drawCircle(
+      center,
+      r + 2,
+      Paint()..color = const Color(0xFFDEC9A0).withAlpha(140),
+    );
+    canvas.drawCircle(
+      center,
+      r,
+      Paint()..color = const Color(0xFF43A047).withAlpha(210),
+    );
+    canvas.drawCircle(
+      center,
+      r,
+      Paint()
+        ..color = const Color(0xFF1B5E20).withAlpha(160)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
   }
 
   void _drawCellHighlight(Canvas canvas, Position pos, Color color) {
@@ -269,5 +305,6 @@ class BoardPainter extends CustomPainter {
   bool shouldRepaint(BoardPainter old) =>
       old.cellSize != cellSize ||
       old.selectedPosition != selectedPosition ||
-      old.aiHighlightPosition != aiHighlightPosition;
+      old.aiHighlightPosition != aiHighlightPosition ||
+      old.validMovePositions != validMovePositions;
 }

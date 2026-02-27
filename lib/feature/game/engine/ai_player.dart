@@ -47,54 +47,21 @@ class AiPlayer {
     }
   }
 
-  // ── Easy: Pure random ─────────────────────────────────────────────────
+  // ── Easy: Weighted random with basic attack awareness ───────────────
 
   static AiAction? _chooseEasy(Camp camp, List<Piece> allPieces) {
-    final actions = <AiAction>[];
-
-    final unrevealed =
-        allPieces.where((p) => p.isAlive && !p.isRevealed).toList();
-    for (final piece in unrevealed) {
-      actions.add(AiFlip(piece: piece));
-    }
-
-    final movable = allPieces
-        .where((p) =>
-            p.camp == camp && p.isAlive && p.isRevealed && p.type.canMove)
-        .toList();
-    for (final piece in movable) {
-      final moves = MoveValidator.getValidMoves(piece, allPieces);
-      for (final target in moves) {
-        actions.add(AiMove(piece: piece, target: target));
-      }
-    }
-
-    if (actions.isEmpty) return null;
-    return actions[_rng.nextInt(actions.length)];
-  }
-
-  // ── Medium: Weighted scoring ──────────────────────────────────────────
-
-  static AiAction? _chooseMedium(Camp camp, List<Piece> allPieces) {
     final scored = <(AiAction, double)>[];
-    final occupied = <Position, Piece>{
-      for (final p in allPieces)
-        if (p.isAlive) p.position: p,
-    };
+    final occupied = _buildOccupied(allPieces);
 
-    // Flip actions
+    // Flip actions — moderate preference
     final unrevealed =
         allPieces.where((p) => p.isAlive && !p.isRevealed).toList();
     for (final piece in unrevealed) {
-      scored.add((AiFlip(piece: piece), 5.0));
+      scored.add((AiFlip(piece: piece), 3.0));
     }
 
     // Move/attack actions
-    final movable = allPieces
-        .where((p) =>
-            p.camp == camp && p.isAlive && p.isRevealed && p.type.canMove)
-        .toList();
-
+    final movable = _getMovable(camp, allPieces);
     for (final piece in movable) {
       final moves = MoveValidator.getValidMoves(piece, allPieces);
       for (final target in moves) {
@@ -102,22 +69,87 @@ class AiPlayer {
         double score = 1.0;
 
         if (defender != null && defender.camp != camp) {
-          // Attack: score based on battle outcome
           final outcome = BattleEngine.resolve(piece, defender);
           switch (outcome) {
             case BattleOutcome.attackerWins:
-              score = 10.0 + _pieceValue(defender.type);
+              score = 6.0 + _pieceValue(defender.type);
             case BattleOutcome.bothDie:
-              score = _pieceValue(defender.type) - _pieceValue(piece.type) + 3;
+              score = 1.5;
             case BattleOutcome.defenderWins:
-              score = 0.1; // Avoid losing
+              score = 0.3;
           }
         } else {
-          // Movement: slight preference for central positions
+          // Camp entry bonus
+          if (BoardConstants.isCamp(target)) score += 3.0;
+        }
+
+        if (score > 0) {
+          scored.add((AiMove(piece: piece, target: target), score));
+        }
+      }
+    }
+
+    return _weightedPick(scored);
+  }
+
+  // ── Medium: Smart weighted scoring with tactical awareness ──────────
+
+  static AiAction? _chooseMedium(Camp camp, List<Piece> allPieces) {
+    final scored = <(AiAction, double)>[];
+    final occupied = _buildOccupied(allPieces);
+
+    // Flip actions
+    final unrevealed =
+        allPieces.where((p) => p.isAlive && !p.isRevealed).toList();
+    final ownRevealed =
+        allPieces.where((p) => p.camp == camp && p.isAlive && p.isRevealed);
+    final flipScore = ownRevealed.length < 6 ? 6.0 : 2.0;
+    for (final piece in unrevealed) {
+      scored.add((AiFlip(piece: piece), flipScore));
+    }
+
+    // Move/attack actions
+    final movable = _getMovable(camp, allPieces);
+    for (final piece in movable) {
+      final moves = MoveValidator.getValidMoves(piece, allPieces);
+      for (final target in moves) {
+        final defender = occupied[target];
+        double score = 1.0;
+
+        if (defender != null && defender.camp != camp) {
+          final outcome = BattleEngine.resolve(piece, defender);
+          switch (outcome) {
+            case BattleOutcome.attackerWins:
+              score = 12.0 + _pieceValue(defender.type);
+              // Prioritize capturing flag
+              if (defender.type == PieceType.flag) score += 100;
+              // Prioritize clearing mines with engineers
+              if (piece.type == PieceType.engineer &&
+                  defender.type == PieceType.mine) {
+                score += 15.0;
+              }
+            case BattleOutcome.bothDie:
+              final diff = _pieceValue(defender.type) - _pieceValue(piece.type);
+              score = diff > 0 ? diff * 2 + 5 : 0.5;
+              // Bomb vs high-value target is good
+              if (piece.type == PieceType.bomb &&
+                  _pieceValue(defender.type) >= 7) {
+                score = 15.0;
+              }
+            case BattleOutcome.defenderWins:
+              score = 0.1;
+          }
+        } else {
+          // Movement scoring
           score = 1.0 + (2 - (target.col - 2).abs()) * 0.3;
-          // Strong preference for entering camp (safe zone)
+          // Camp entry bonus
           if (BoardConstants.isCamp(target)) {
             score += 8.0;
+          }
+          // Avoid moving into danger
+          if (_pieceValue(piece.type) >= 7 &&
+              _isThreatenedAt(target, camp, occupied)) {
+            score *= 0.3;
           }
         }
 
@@ -130,33 +162,36 @@ class AiPlayer {
     return _weightedPick(scored);
   }
 
-  // ── Hard: Strong heuristic evaluation ─────────────────────────────────
+  // ── Hard: Strong heuristic evaluation ─────────────────────────────
 
   static AiAction? _chooseHard(Camp camp, List<Piece> allPieces) {
     final scored = <(AiAction, double)>[];
-    final occupied = <Position, Piece>{
-      for (final p in allPieces)
-        if (p.isAlive) p.position: p,
-    };
+    final occupied = _buildOccupied(allPieces);
 
-    // Flip actions: prefer flipping when few of own pieces are revealed
+    // Flip actions: prefer flipping when few own pieces are revealed
     final unrevealed =
         allPieces.where((p) => p.isAlive && !p.isRevealed).toList();
     final ownRevealed = allPieces
         .where((p) => p.camp == camp && p.isAlive && p.isRevealed)
         .length;
-    final ownFlipScore = ownRevealed < 5 ? 8.0 : 3.0;
+    final ownFlipScore = ownRevealed < 5 ? 8.0 : 2.0;
     for (final piece in unrevealed) {
-      // Score own unrevealed pieces higher (intelligence gathering)
-      final score = piece.camp == camp ? ownFlipScore : ownFlipScore * 0.5;
+      final score = piece.camp == camp ? ownFlipScore : ownFlipScore * 0.4;
       scored.add((AiFlip(piece: piece), score));
     }
 
-    // Move/attack actions with deeper evaluation
-    final movable = allPieces
-        .where((p) =>
-            p.camp == camp && p.isAlive && p.isRevealed && p.type.canMove)
-        .toList();
+    // Move/attack actions with deep evaluation
+    final movable = _getMovable(camp, allPieces);
+    final enemyCamp = camp.opponent;
+
+    // Pre-compute: does the enemy have engineers alive?
+    final enemyHasEngineers = allPieces.any(
+      (p) =>
+          p.camp == enemyCamp &&
+          p.type == PieceType.engineer &&
+          p.isAlive &&
+          p.isRevealed,
+    );
 
     for (final piece in movable) {
       final moves = MoveValidator.getValidMoves(piece, allPieces);
@@ -168,41 +203,69 @@ class AiPlayer {
           final outcome = BattleEngine.resolve(piece, defender);
           switch (outcome) {
             case BattleOutcome.attackerWins:
-              score = 15.0 + _pieceValue(defender.type) * 2;
-              // Bonus for capturing flag
-              if (defender.type == PieceType.flag) score += 100;
+              score = 18.0 + _pieceValue(defender.type) * 2;
+              // Capture flag = instant win
+              if (defender.type == PieceType.flag) score += 200;
+              // Engineer clearing mine → critical for winning
+              if (piece.type == PieceType.engineer &&
+                  defender.type == PieceType.mine) {
+                score += 25.0;
+              }
+              // Kill enemy engineers to protect own mines
+              if (defender.type == PieceType.engineer) {
+                score += 10.0;
+              }
             case BattleOutcome.bothDie:
               final diff = _pieceValue(defender.type) - _pieceValue(piece.type);
-              score = diff > 0 ? diff * 2 + 5 : 0.5;
-              // Use bomb to take out high-value targets
+              score = diff > 0 ? diff * 2 + 5 : 0.3;
+              // Bomb vs commander/marshal is excellent
               if (piece.type == PieceType.bomb &&
                   _pieceValue(defender.type) >= 8) {
-                score = 20.0;
+                score = 25.0;
+              }
+              // Sacrifice low piece for high value is good
+              if (_pieceValue(piece.type) <= 4 &&
+                  _pieceValue(defender.type) >= 7) {
+                score = 12.0;
               }
             case BattleOutcome.defenderWins:
-              score = 0.05; // Almost never do this
+              score = 0.02; // Almost never
           }
         } else {
-          // Movement heuristic
+          // Movement heuristics
           score = 1.0;
+
           // Advance toward enemy side
           final advanceBonus = camp == Camp.blue
               ? (target.row - piece.position.row) * 0.5
               : (piece.position.row - target.row) * 0.5;
           score += advanceBonus.clamp(0.0, 2.0);
+
           // Central column preference
-          score += (2 - (target.col - 2).abs()) * 0.3;
-          // Strong preference for entering camp (safe zone)
+          score += (2 - (target.col - 2).abs()) * 0.2;
+
+          // Camp entry — strong preference, especially for high-value pieces
           if (BoardConstants.isCamp(target)) {
-            score += 10.0;
-            // Extra bonus for protecting high-value pieces in camp
-            if (_pieceValue(piece.type) >= 7) score += 5.0;
+            score += 12.0;
+            if (_pieceValue(piece.type) >= 7) score += 8.0;
           }
+
+          // Move engineers toward enemy mines
+          if (piece.type == PieceType.engineer) {
+            final nearMine = _isAdjacentToEnemyMine(target, camp, occupied);
+            if (nearMine) score += 10.0;
+          }
+
           // Avoid moving high-value pieces into danger
-          if (_pieceValue(piece.type) >= 8) {
+          if (_pieceValue(piece.type) >= 7) {
             if (_isThreatenedAt(target, camp, occupied)) {
-              score *= 0.2;
+              score *= 0.15;
             }
+          }
+
+          // Protect flag: keep pieces near own flag if enemy has engineers
+          if (enemyHasEngineers && _isNearOwnFlag(target, camp, allPieces)) {
+            score += 3.0;
           }
         }
 
@@ -216,6 +279,16 @@ class AiPlayer {
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────
+
+  static Map<Position, Piece> _buildOccupied(List<Piece> allPieces) => {
+        for (final p in allPieces)
+          if (p.isAlive) p.position: p,
+      };
+
+  static List<Piece> _getMovable(Camp camp, List<Piece> allPieces) => allPieces
+      .where(
+          (p) => p.camp == camp && p.isAlive && p.isRevealed && p.type.canMove)
+      .toList();
 
   /// Piece value for scoring (higher = more valuable).
   static double _pieceValue(PieceType type) {
@@ -237,13 +310,13 @@ class AiPlayer {
       case PieceType.platoonCommander:
         return 3;
       case PieceType.engineer:
-        return 4; // Engineers are valuable (mine clearance)
+        return 4;
       case PieceType.mine:
         return 3;
       case PieceType.bomb:
-        return 7; // Bombs are tactically valuable
+        return 7;
       case PieceType.flag:
-        return 100; // Must protect
+        return 100;
     }
   }
 
@@ -267,6 +340,47 @@ class AiPlayer {
           piece.isRevealed &&
           piece.type.canMove) {
         return true;
+      }
+    }
+    return false;
+  }
+
+  /// Checks if [pos] is adjacent to an enemy mine (for engineer targeting).
+  static bool _isAdjacentToEnemyMine(
+    Position pos,
+    Camp ownCamp,
+    Map<Position, Piece> occupied,
+  ) {
+    const directions = [
+      Position(-1, 0),
+      Position(1, 0),
+      Position(0, -1),
+      Position(0, 1),
+    ];
+    for (final dir in directions) {
+      final neighbor = Position(pos.row + dir.row, pos.col + dir.col);
+      final piece = occupied[neighbor];
+      if (piece != null &&
+          piece.camp != ownCamp &&
+          piece.isRevealed &&
+          piece.type == PieceType.mine) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Checks if [pos] is near the own camp's flag (for defensive positioning).
+  static bool _isNearOwnFlag(
+    Position pos,
+    Camp ownCamp,
+    List<Piece> allPieces,
+  ) {
+    for (final p in allPieces) {
+      if (p.camp == ownCamp && p.type == PieceType.flag && p.isAlive) {
+        final dr = (pos.row - p.position.row).abs();
+        final dc = (pos.col - p.position.col).abs();
+        return dr + dc <= 2;
       }
     }
     return false;

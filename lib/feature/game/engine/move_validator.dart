@@ -62,18 +62,20 @@ class MoveValidator {
     List<Piece> allPieces,
   ) {
     if (attacker.camp == defender.camp) return false;
-    if (!defender.isRevealed) return true;
 
-    // Bomb always causes mutual destruction — even against mine-protected flag.
+    // Bomb always causes mutual destruction.
     if (attacker.type == PieceType.bomb) return true;
 
-    // Flag is protected while its camp still has live mines.
+    // Flag is protected while its camp still has live mines (even if unrevealed).
     if (defender.type == PieceType.flag) {
       final minesAlive = allPieces.any(
         (p) => p.camp == defender.camp && p.type == PieceType.mine && p.isAlive,
       );
       return !minesAlive;
     }
+
+    // Unrevealed defender (non-flag) → always allowed (hidden information).
+    if (!defender.isRevealed) return true;
 
     if (attacker.type == PieceType.engineer &&
         defender.type == PieceType.mine) {
@@ -107,6 +109,9 @@ class MoveValidator {
         piece.position.col + dir.col,
       );
       if (!BoardConstants.isValidPosition(target.row, target.col)) continue;
+
+      // River crossing: only cols 0, 2, 4 connect rows 5 and 6.
+      if (_isCrossRiver(piece.position, target)) continue;
 
       final occupant = occupied[target];
       if (occupant == null) {
@@ -172,6 +177,10 @@ class MoveValidator {
 
       while (BoardConstants.isValidPosition(current.row, current.col) &&
           BoardConstants.isRailway(current)) {
+        // River crossing: only cols 0, 2, 4 connect rows 5 and 6.
+        final prev = Position(current.row - dir.row, current.col - dir.col);
+        if (_isCrossRiver(prev, current)) break;
+
         final occupant = occupied[current];
 
         if (occupant == null) {
@@ -212,6 +221,7 @@ class MoveValidator {
 
         if (!BoardConstants.isValidPosition(next.row, next.col)) continue;
         if (!BoardConstants.isRailway(next)) continue;
+        if (_isCrossRiver(current, next)) continue;
         if (visited.contains(next)) continue;
 
         visited.add(next);
@@ -230,6 +240,15 @@ class MoveValidator {
         // Own piece or protected camp — blocked, don't continue.
       }
     }
+  }
+
+  /// Returns true if movement from [from] to [to] crosses the river
+  /// on a column that has no connection (only cols 0, 2, 4 are connected).
+  static bool _isCrossRiver(Position from, Position to) {
+    final crossingDown = from.row == 5 && to.row == 6;
+    final crossingUp = from.row == 6 && to.row == 5;
+    if (!crossingDown && !crossingUp) return false;
+    return to.col != 0 && to.col != 2 && to.col != 4;
   }
 
   // ── Camp-to-camp jumping (diagonal connections between camps) ──────

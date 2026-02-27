@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import '../../../../core/widgets/scale_button.dart';
 import '../../domain/enums/camp.dart';
 import '../../engine/ai_player.dart';
+import '../../engine/game_sounds.dart';
 import '../controllers/game_controller.dart';
 import '../widgets/board_widget.dart';
 import '../widgets/game_overlays.dart';
@@ -64,18 +65,7 @@ class GameScreen extends StatelessWidget {
                   const Spacer(),
                   _DifficultyChip(controller: controller),
                   const SizedBox(width: 8),
-                  ScaleButton(
-                    onTap: () => controller.initGame(),
-                    child: Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withAlpha(30),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(Icons.refresh,
-                          color: Colors.white, size: 18),
-                    ),
-                  ),
+                  _SoundToggle(),
                 ],
               ),
             ),
@@ -83,12 +73,18 @@ class GameScreen extends StatelessWidget {
             // ── Board fills remaining space ──────────────────────────
             const Expanded(
               child: Padding(
-                padding: EdgeInsets.fromLTRB(2, 8, 2, 20),
+                padding: EdgeInsets.fromLTRB(0, 4, 0, 4),
                 child: BoardWidget(),
               ),
             ),
+
+            // ── Bottom toolbar ────────────────────────────────────────
+            _BottomToolbar(controller: controller),
           ],
         ),
+
+        // ── Stats panel overlay ──────────────────────────────────────
+        if (controller.showStats.value) _StatsPanel(controller: controller),
 
         // ── Overlays ──────────────────────────────────────────────────
         if (phase == GamePhase.ended) GameEndOverlay(controller: controller),
@@ -132,6 +128,121 @@ class _TurnBadge extends StatelessWidget {
         ),
       );
     });
+  }
+}
+
+// ── Sound toggle ──────────────────────────────────────────────────────────
+
+class _SoundToggle extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final controller = Get.find<GameController>();
+    return Obx(() {
+      final on = controller.soundEnabled.value;
+      return ScaleButton(
+        onTap: () {
+          controller.soundEnabled.value = !on;
+          GameSounds.enabled = !on;
+        },
+        child: Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: Colors.black.withAlpha(30),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(
+            on ? Icons.volume_up : Icons.volume_off,
+            color: Colors.white,
+            size: 18,
+          ),
+        ),
+      );
+    });
+  }
+}
+
+// ── Bottom toolbar ─────────────────────────────────────────────────────────
+
+class _BottomToolbar extends StatelessWidget {
+  const _BottomToolbar({required this.controller});
+
+  final GameController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      final canUndo = controller.canUndo;
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            _ToolbarButton(
+              icon: Icons.undo,
+              label: '悔棋',
+              enabled: canUndo,
+              onTap: canUndo ? () => controller.undo() : null,
+            ),
+            _ToolbarButton(
+              icon: Icons.refresh,
+              label: '重新开始',
+              enabled: true,
+              onTap: () => controller.initGame(),
+            ),
+            _ToolbarButton(
+              icon: Icons.bar_chart,
+              label: '战况',
+              enabled: true,
+              onTap: () => controller.toggleStats(),
+            ),
+          ],
+        ),
+      );
+    });
+  }
+}
+
+class _ToolbarButton extends StatelessWidget {
+  const _ToolbarButton({
+    required this.icon,
+    required this.label,
+    required this.enabled,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool enabled;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = enabled ? Colors.white : Colors.white38;
+    return ScaleButton(
+      onTap: onTap ?? () {},
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(
+          color: Colors.black.withAlpha(enabled ? 50 : 20),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color, size: 18),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -193,5 +304,140 @@ class _DifficultyChip extends StatelessWidget {
       case AiDifficulty.hard:
         return const Color(0xFFF44336);
     }
+  }
+}
+
+// ── Stats panel ────────────────────────────────────────────────────────────
+
+class _StatsPanel extends StatelessWidget {
+  const _StatsPanel({required this.controller});
+
+  final GameController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => controller.toggleStats(),
+      child: Container(
+        color: Colors.black.withAlpha(180),
+        child: Center(
+          child: GestureDetector(
+            onTap: () {}, // Prevent dismissal when tapping the panel itself.
+            child: Container(
+              margin: const EdgeInsets.all(32),
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1A0A00),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFFFD700), width: 2),
+              ),
+              child: Obx(() => _buildContent()),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildContent() {
+    // Force Obx subscription to the RxList so alive counts update reactively.
+    final _ = controller.pieces.length;
+    final redAlive = controller.aliveCount(Camp.red);
+    final blueAlive = controller.aliveCount(Camp.blue);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text(
+          '战况统计',
+          style: TextStyle(
+            color: Color(0xFFFFD700),
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            _CampStats(
+              camp: Camp.red,
+              alive: redAlive,
+              captured: controller.redCaptured.value,
+            ),
+            Container(
+              width: 1,
+              height: 80,
+              color: Colors.white24,
+            ),
+            _CampStats(
+              camp: Camp.blue,
+              alive: blueAlive,
+              captured: controller.blueCaptured.value,
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Text(
+          '总步数: ${controller.totalMoves.value}',
+          style: const TextStyle(color: Colors.white54, fontSize: 13),
+        ),
+        const SizedBox(height: 16),
+        ScaleButton(
+          onTap: () => controller.toggleStats(),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.white.withAlpha(20),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Text(
+              '关闭',
+              style: TextStyle(color: Colors.white70, fontSize: 14),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CampStats extends StatelessWidget {
+  const _CampStats({
+    required this.camp,
+    required this.alive,
+    required this.captured,
+  });
+
+  final Camp camp;
+  final int alive;
+  final int captured;
+
+  @override
+  Widget build(BuildContext context) {
+    final isRed = camp == Camp.red;
+    final color = isRed ? const Color(0xFFEF5350) : const Color(0xFF42A5F5);
+    return Column(
+      children: [
+        Text(
+          camp.displayName,
+          style: TextStyle(
+            color: color,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '存活: $alive',
+          style: const TextStyle(color: Colors.white70, fontSize: 13),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '吃子: $captured',
+          style: const TextStyle(color: Colors.white70, fontSize: 13),
+        ),
+      ],
+    );
   }
 }
