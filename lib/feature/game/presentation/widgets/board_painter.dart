@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/board_constants.dart';
 import '../../domain/entities/position.dart';
 
-/// CustomPainter that draws the board background:
-/// wood texture, decorative river, railways, camps, headquarters and highlights.
+/// CustomPainter that draws the board background matching the reference design:
+/// light wood texture, center-to-center road lines, camp diagonal connections,
+/// railways, green camp circles, orange HQ markers, and selection highlights.
 class BoardPainter extends CustomPainter {
   const BoardPainter({
     required this.cellSize,
@@ -20,110 +21,92 @@ class BoardPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     _drawWoodBackground(canvas, size);
-    _drawRiver(canvas, size);
-    _drawGridLines(canvas, size);
+    _drawRoadLines(canvas, size);
+    _drawCampDiagonals(canvas);
     _drawRailways(canvas);
     _drawCamps(canvas);
     _drawHeadquarters(canvas);
     _drawHighlights(canvas);
   }
 
+  // ── Center of a cell ──────────────────────────────────────────────────
+  Offset _center(int row, int col) =>
+      Offset((col + 0.5) * cellSize, (row + 0.5) * cellSize);
+
   // ── Background ─────────────────────────────────────────────────────────
 
   void _drawWoodBackground(Canvas canvas, Size size) {
+    // Light warm wood tone matching reference
     canvas.drawRect(
       Rect.fromLTWH(0, 0, size.width, size.height),
-      Paint()..color = const Color(0xFFD4A66A),
+      Paint()..color = const Color(0xFFDEC9A0),
     );
-    // Subtle diagonal wood grain.
+    // Subtle wood grain
     final grain = Paint()
-      ..color = const Color(0xFFBE8A3D).withAlpha(60)
-      ..strokeWidth = 1.2;
+      ..color = const Color(0xFFCDB68A).withAlpha(50)
+      ..strokeWidth = 0.8;
     for (int i = -20; i < 40; i++) {
-      final x = i * 18.0;
+      final x = i * 20.0;
       canvas.drawLine(
         Offset(x, 0),
-        Offset(x + size.height * 0.5, size.height),
+        Offset(x + size.height * 0.4, size.height),
         grain,
       );
     }
   }
 
-  // ── Decorative river between rows 5 and 6 ──────────────────────────────
+  // ── Road lines (center-to-center connections) ─────────────────────────
 
-  void _drawRiver(Canvas canvas, Size size) {
-    final riverY = cellSize * 6; // boundary between row 5 and row 6
-    final bandHeight = cellSize * 0.3;
+  void _drawRoadLines(Canvas canvas, Size size) {
+    final roadPaint = Paint()
+      ..color = const Color(0xFF5D4037).withAlpha(180)
+      ..strokeWidth = 1.2;
 
-    // Light blue band
-    canvas.drawRect(
-      Rect.fromLTWH(0, riverY - bandHeight / 2, size.width, bandHeight),
-      Paint()..color = const Color(0xFF1565C0).withAlpha(60),
-    );
-
-    // Wavy line
-    final wavePaint = Paint()
-      ..color = const Color(0xFF1565C0).withAlpha(140)
-      ..strokeWidth = 2.0
-      ..style = PaintingStyle.stroke;
-
-    final path = Path();
-    path.moveTo(0, riverY);
-    for (double x = 0; x <= size.width; x += 4) {
-      path.lineTo(x, riverY + math.sin(x / 12) * 3);
-    }
-    canvas.drawPath(path, wavePaint);
-
-    // "楚河 汉界" text
-    final textPainter = TextPainter(
-      text: TextSpan(
-        text: '楚  河          汉  界',
-        style: TextStyle(
-          color: const Color(0xFF1565C0).withAlpha(120),
-          fontSize: cellSize * 0.22,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 2,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    );
-    textPainter.layout();
-    textPainter.paint(
-      canvas,
-      Offset(
-        (size.width - textPainter.width) / 2,
-        riverY - textPainter.height / 2,
-      ),
-    );
-  }
-
-  // ── Grid lines (公路线 1.5dp) ─────────────────────────────────────────
-
-  void _drawGridLines(Canvas canvas, Size size) {
-    final linePaint = Paint()
-      ..color = const Color(0xFF5D4037).withAlpha(150)
-      ..strokeWidth = 1.5;
-
-    // Horizontal lines
-    for (int row = 0; row <= BoardConstants.rows; row++) {
-      canvas.drawLine(
-        Offset(0, row * cellSize),
-        Offset(size.width, row * cellSize),
-        linePaint,
-      );
+    // Horizontal roads: connect adjacent cells in each row
+    for (int row = 0; row < BoardConstants.rows; row++) {
+      for (int col = 0; col < BoardConstants.cols - 1; col++) {
+        // Skip road across river (between row 5 and 6 is the gap,
+        // but horizontal roads within a row are fine)
+        canvas.drawLine(_center(row, col), _center(row, col + 1), roadPaint);
+      }
     }
 
-    // Vertical lines
-    for (int col = 0; col <= BoardConstants.cols; col++) {
-      canvas.drawLine(
-        Offset(col * cellSize, 0),
-        Offset(col * cellSize, size.height),
-        linePaint,
-      );
+    // Vertical roads: connect adjacent cells in each column
+    for (int col = 0; col < BoardConstants.cols; col++) {
+      for (int row = 0; row < BoardConstants.rows - 1; row++) {
+        // Skip vertical road across river gap (row 5 to row 6)
+        if (row == 5) continue;
+        canvas.drawLine(_center(row, col), _center(row + 1, col), roadPaint);
+      }
     }
   }
 
-  // ── Railways (铁路: 4.0dp black base + white dashed overlay) ──────────
+  // ── Camp diagonal connections ─────────────────────────────────────────
+
+  void _drawCampDiagonals(Canvas canvas) {
+    final diagPaint = Paint()
+      ..color = const Color(0xFF5D4037).withAlpha(180)
+      ..strokeWidth = 1.2;
+
+    for (final camp in BoardConstants.campCells) {
+      final cc = _center(camp.row, camp.col);
+      // Connect camp to all 4 diagonal neighbors if they exist
+      for (final d in [
+        [-1, -1],
+        [-1, 1],
+        [1, -1],
+        [1, 1],
+      ]) {
+        final nr = camp.row + d[0];
+        final nc = camp.col + d[1];
+        if (BoardConstants.isValidPosition(nr, nc)) {
+          canvas.drawLine(cc, _center(nr, nc), diagPaint);
+        }
+      }
+    }
+  }
+
+  // ── Railways (铁路: 4dp black base + white dashed overlay) ────────────
 
   void _drawRailways(Canvas canvas) {
     final blackBase = Paint()
@@ -138,136 +121,107 @@ class BoardPainter extends CustomPainter {
 
     // Horizontal railways: rows 1, 5, 6, 10
     for (final row in [1, 5, 6, 10]) {
-      _drawHorizRailway(canvas, row, blackBase, whiteDash);
+      _drawDashedLine(
+        canvas,
+        _center(row, 0),
+        _center(row, 4),
+        blackBase,
+        whiteDash,
+      );
     }
 
-    // Vertical railways: cols 0 and 4, rows 1–10 continuous
+    // Vertical railways: cols 0 and 4, rows 1–10
     for (final col in [0, 4]) {
-      _drawVertRailway(canvas, col, 1, 10, blackBase, whiteDash);
+      _drawDashedLine(
+        canvas,
+        _center(1, col),
+        _center(5, col),
+        blackBase,
+        whiteDash,
+      );
+      _drawDashedLine(
+        canvas,
+        _center(6, col),
+        _center(10, col),
+        blackBase,
+        whiteDash,
+      );
     }
   }
 
-  void _drawHorizRailway(
-      Canvas canvas, int row, Paint basePaint, Paint dashPaint) {
-    final y = (row + 0.5) * cellSize;
-    final startX = 0.5 * cellSize;
-    final endX = (BoardConstants.cols - 0.5) * cellSize;
-
-    // Black base line
-    canvas.drawLine(Offset(startX, y), Offset(endX, y), basePaint);
+  void _drawDashedLine(
+    Canvas canvas,
+    Offset start,
+    Offset end,
+    Paint basePaint,
+    Paint dashPaint,
+  ) {
+    // Black base
+    canvas.drawLine(start, end, basePaint);
 
     // White dashes
     const dashLen = 6.0;
     const gapLen = 4.0;
-    double x = startX;
-    while (x < endX) {
-      final end = (x + dashLen).clamp(startX, endX);
-      canvas.drawLine(Offset(x, y), Offset(end, y), dashPaint);
-      x += dashLen + gapLen;
+    final dx = end.dx - start.dx;
+    final dy = end.dy - start.dy;
+    final totalLen = _distance(start, end);
+    if (totalLen == 0) return;
+    final ux = dx / totalLen;
+    final uy = dy / totalLen;
+
+    double d = 0;
+    while (d < totalLen) {
+      final segEnd = (d + dashLen).clamp(0.0, totalLen);
+      canvas.drawLine(
+        Offset(start.dx + ux * d, start.dy + uy * d),
+        Offset(start.dx + ux * segEnd, start.dy + uy * segEnd),
+        dashPaint,
+      );
+      d += dashLen + gapLen;
     }
   }
 
-  void _drawVertRailway(Canvas canvas, int col, int startRow, int endRow,
-      Paint basePaint, Paint dashPaint) {
-    final x = (col + 0.5) * cellSize;
-    final startY = (startRow + 0.5) * cellSize;
-    final endY = (endRow + 0.5) * cellSize;
-
-    // Black base line
-    canvas.drawLine(Offset(x, startY), Offset(x, endY), basePaint);
-
-    // White dashes
-    const dashLen = 6.0;
-    const gapLen = 4.0;
-    double y = startY;
-    while (y < endY) {
-      final end = (y + dashLen).clamp(startY, endY);
-      canvas.drawLine(Offset(x, y), Offset(x, end), dashPaint);
-      y += dashLen + gapLen;
-    }
+  double _distance(Offset a, Offset b) {
+    final dx = b.dx - a.dx;
+    final dy = b.dy - a.dy;
+    return math.sqrt(dx * dx + dy * dy);
   }
 
   // ── Camps (行营: green circle) ────────────────────────────────────────
 
   void _drawCamps(Canvas canvas) {
-    final fillPaint = Paint()
-      ..color = const Color(0xFF00C853).withAlpha(30)
-      ..style = PaintingStyle.fill;
-
     final strokePaint = Paint()
-      ..color = const Color(0xFF00C853).withAlpha(200)
+      ..color = const Color(0xFF4CAF50)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0;
-
-    final crossPaint = Paint()
-      ..color = const Color(0xFF00C853).withAlpha(100)
-      ..strokeWidth = 1.5
-      ..strokeCap = StrokeCap.round;
+      ..strokeWidth = 2.5;
 
     for (final pos in BoardConstants.campCells) {
-      final center = Offset(
-        (pos.col + 0.5) * cellSize,
-        (pos.row + 0.5) * cellSize,
-      );
-      final r = cellSize * 0.35;
-
-      // Subtle filled background
-      canvas.drawCircle(center, r, fillPaint);
-
-      // Diagonal cross lines (traditional camp X pattern)
-      final d = r * 0.65;
-      canvas.drawLine(
-        Offset(center.dx - d, center.dy - d),
-        Offset(center.dx + d, center.dy + d),
-        crossPaint,
-      );
-      canvas.drawLine(
-        Offset(center.dx + d, center.dy - d),
-        Offset(center.dx - d, center.dy + d),
-        crossPaint,
-      );
-
-      // Green stroke ring
+      final center = _center(pos.row, pos.col);
+      final r = cellSize * 0.28;
       canvas.drawCircle(center, r, strokePaint);
     }
   }
 
-  // ── Headquarters (大本营: shield outline) ─────────────────────────────
+  // ── Headquarters (大本营: orange rectangle marker) ─────────────────────
 
   void _drawHeadquarters(Canvas canvas) {
-    _drawHqSet(canvas, BoardConstants.blueHqCells, const Color(0xFF1565C0));
-    _drawHqSet(canvas, BoardConstants.redHqCells, const Color(0xFFC62828));
-  }
-
-  void _drawHqSet(Canvas canvas, Set<Position> cells, Color color) {
-    final outerPaint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5;
-    final innerPaint = Paint()
-      ..color = color.withAlpha(50)
+    final allHq = [...BoardConstants.blueHqCells, ...BoardConstants.redHqCells];
+    final fillPaint = Paint()
+      ..color = const Color(0xFFE8A040)
       ..style = PaintingStyle.fill;
+    final strokePaint = Paint()
+      ..color = const Color(0xFFBF7830)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
 
-    for (final pos in cells) {
-      final center =
-          Offset((pos.col + 0.5) * cellSize, (pos.row + 0.5) * cellSize);
-      final r = cellSize * 0.38;
-      canvas.drawRect(
-        Rect.fromCenter(center: center, width: r * 2, height: r * 2),
-        outerPaint,
-      );
-      canvas.drawRect(
-        Rect.fromCenter(center: center, width: r * 2, height: r * 2),
-        innerPaint,
-      );
-      canvas.drawRect(
-        Rect.fromCenter(
-          center: center,
-          width: r * 1.1,
-          height: r * 1.1,
-        ),
-        outerPaint,
-      );
+    for (final pos in allHq) {
+      final center = _center(pos.row, pos.col);
+      final w = cellSize * 0.22;
+      final h = cellSize * 0.16;
+      final rect = Rect.fromCenter(center: center, width: w, height: h);
+      final rRect = RRect.fromRectAndRadius(rect, const Radius.circular(2));
+      canvas.drawRRect(rRect, fillPaint);
+      canvas.drawRRect(rRect, strokePaint);
     }
   }
 

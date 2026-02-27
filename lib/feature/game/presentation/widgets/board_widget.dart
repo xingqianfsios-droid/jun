@@ -79,8 +79,8 @@ class BoardWidget extends StatelessWidget {
     List<Piece> pieces,
     double cellSize,
   ) {
-    final pieceW = cellSize * 0.72;
-    final pieceH = cellSize * 0.88;
+    final pieceW = PieceWidget.pieceWidth(cellSize);
+    final pieceH = PieceWidget.pieceHeight(cellSize);
     final padX = (cellSize - pieceW) / 2;
     final padY = (cellSize - pieceH) / 2;
     return [

@@ -22,6 +22,10 @@ class PieceWidget extends StatefulWidget {
   final double cellSize;
   final bool isVisible;
 
+  /// Landscape piece dimensions matching the reference image.
+  static double pieceWidth(double cellSize) => cellSize * 0.85;
+  static double pieceHeight(double cellSize) => cellSize * 0.62;
+
   @override
   State<PieceWidget> createState() => _PieceWidgetState();
 }
@@ -74,9 +78,9 @@ class _PieceWidgetState extends State<PieceWidget>
 
   @override
   Widget build(BuildContext context) {
-    final pieceW = widget.cellSize * 0.72;
-    final pieceH = widget.cellSize * 0.88;
-    final cornerRadius = pieceW * 0.12;
+    final pieceW = PieceWidget.pieceWidth(widget.cellSize);
+    final pieceH = PieceWidget.pieceHeight(widget.cellSize);
+    final cornerRadius = pieceH * 0.14;
 
     return AnimatedBuilder(
       animation: _flipAnimation,
@@ -96,18 +100,18 @@ class _PieceWidgetState extends State<PieceWidget>
               decoration: BoxDecoration(
                 gradient: !_showFront
                     ? const LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [Color(0xFF6D4C41), Color(0xFF4E342E)],
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0xFF8BC34A), Color(0xFF689F38)],
                       )
                     : null,
                 color: _showFront ? _baseColor : null,
                 borderRadius: BorderRadius.circular(cornerRadius),
-                border: Border.all(color: _borderColor, width: 2.0),
+                border: Border.all(color: _borderColor, width: 1.8),
                 boxShadow: const [
                   BoxShadow(
-                    color: Colors.black54,
-                    blurRadius: 4,
+                    color: Colors.black38,
+                    blurRadius: 3,
                     offset: Offset(1, 2),
                   ),
                 ],
@@ -135,7 +139,7 @@ class _PieceWidgetState extends State<PieceWidget>
       widget.piece.type.displayName,
       style: TextStyle(
         color: Colors.white,
-        fontSize: minDim * 0.28,
+        fontSize: minDim * 0.32,
         fontWeight: FontWeight.w900,
         letterSpacing: -0.5,
       ),
@@ -151,22 +155,21 @@ class _PieceWidgetState extends State<PieceWidget>
   }
 
   Color get _baseColor {
-    if (!_showFront) return const Color(0xFF5D4037);
+    if (!_showFront) return const Color(0xFF7CB342);
     return widget.piece.camp == Camp.red
         ? const Color(0xFFC62828)
         : const Color(0xFF1565C0);
   }
 
   Color get _borderColor {
-    if (!_showFront) return const Color(0xFFBCAAA4);
+    if (!_showFront) return const Color(0xFF558B2F);
     return widget.piece.camp == Camp.red
         ? const Color(0xFFEF9A9A)
         : const Color(0xFF90CAF9);
   }
 }
 
-/// Decorative back-side painter: inner frame, diamond cross-hatch,
-/// golden military star, and corner dots.
+/// Decorative back-side painter: inner frame and central military star.
 class _PieceBackPainter extends CustomPainter {
   const _PieceBackPainter();
 
@@ -180,11 +183,11 @@ class _PieceBackPainter extends CustomPainter {
 
     // ── Inner border frame ──────────────────────────────────────────
     final framePaint = Paint()
-      ..color = const Color(0xFFBCAAA4).withAlpha(120)
+      ..color = const Color(0xFF558B2F).withAlpha(100)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
+      ..strokeWidth = 1.0;
 
-    final inset = minDim * 0.10;
+    final inset = minDim * 0.12;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromLTWH(inset, inset, w - inset * 2, h - inset * 2),
@@ -193,22 +196,8 @@ class _PieceBackPainter extends CustomPainter {
       framePaint,
     );
 
-    // ── Diamond cross-hatch pattern ─────────────────────────────────
-    final patternPaint = Paint()
-      ..color = const Color(0xFF4E342E).withAlpha(80)
-      ..strokeWidth = 0.8
-      ..style = PaintingStyle.stroke;
-
-    final spacing = minDim * 0.18;
-    for (double offset = -h; offset < w + h; offset += spacing) {
-      canvas.drawLine(Offset(offset, 0), Offset(offset + h, h), patternPaint);
-    }
-    for (double offset = -h; offset < w + h; offset += spacing) {
-      canvas.drawLine(Offset(offset + h, 0), Offset(offset, h), patternPaint);
-    }
-
     // ── Central military star ───────────────────────────────────────
-    final starRadius = minDim * 0.20;
+    final starRadius = minDim * 0.22;
     final innerRadius = starRadius * 0.42;
     const points = 5;
 
@@ -226,44 +215,21 @@ class _PieceBackPainter extends CustomPainter {
     }
     starPath.close();
 
-    // Star glow
-    canvas.drawCircle(
-      Offset(centerX, centerY),
-      starRadius * 1.3,
-      Paint()
-        ..color = const Color(0xFFFFD700).withAlpha(30)
-        ..style = PaintingStyle.fill,
-    );
     // Star fill
     canvas.drawPath(
       starPath,
       Paint()
-        ..color = const Color(0xFFFFD700).withAlpha(100)
+        ..color = const Color(0xFFFFEB3B).withAlpha(140)
         ..style = PaintingStyle.fill,
     );
     // Star outline
     canvas.drawPath(
       starPath,
       Paint()
-        ..color = const Color(0xFFFFD700).withAlpha(180)
+        ..color = const Color(0xFFF9A825).withAlpha(200)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2,
+        ..strokeWidth = 1.0,
     );
-
-    // ── Corner dots ─────────────────────────────────────────────────
-    final dotPaint = Paint()
-      ..color = const Color(0xFFBCAAA4).withAlpha(100)
-      ..style = PaintingStyle.fill;
-    final dotR = minDim * 0.025;
-    final dotInset = minDim * 0.16;
-    for (final pos in [
-      Offset(dotInset, dotInset),
-      Offset(w - dotInset, dotInset),
-      Offset(dotInset, h - dotInset),
-      Offset(w - dotInset, h - dotInset),
-    ]) {
-      canvas.drawCircle(pos, dotR, dotPaint);
-    }
   }
 
   @override
