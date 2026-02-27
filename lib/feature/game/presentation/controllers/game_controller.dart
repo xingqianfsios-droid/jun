@@ -203,16 +203,12 @@ class GameController extends GetxController {
       _checkFlagWin();
       if (phase.value == GamePhase.ended) return;
 
-      // Switch to overlay phase.
-      phase.value = GamePhase.battleAnimation;
-    });
-
-    // ── Phase 4 (2800ms): Dismiss overlay, next turn ────────────────
-    Future.delayed(const Duration(milliseconds: 2800), () {
-      if (phase.value == GamePhase.ended) return;
-      if (phase.value != GamePhase.battleAnimation) return;
-      battleEffectPosition.value = null;
-      _nextTurn();
+      // Brief delay for impact effect, then next turn.
+      Future.delayed(const Duration(milliseconds: 500), () {
+        if (phase.value == GamePhase.ended) return;
+        battleEffectPosition.value = null;
+        _nextTurn();
+      });
     });
   }
 
@@ -228,7 +224,7 @@ class GameController extends GetxController {
     currentTurn.value = currentTurn.value.opponent;
     _checkNoMoveWin();
     if (phase.value != GamePhase.ended) {
-      phase.value = GamePhase.passTurn;
+      phase.value = GamePhase.playing;
     }
   }
 

@@ -114,7 +114,12 @@ class _PieceWidgetState extends State<PieceWidget>
               ),
               child: Center(
                 child: _showFront
-                    ? _revealed(pieceW, pieceH)
+                    ? Transform(
+                        // Counter-rotate to undo Y-axis mirroring past 90°.
+                        transform: Matrix4.rotationY(math.pi),
+                        alignment: Alignment.center,
+                        child: _revealed(pieceW, pieceH),
+                      )
                     : _hidden(pieceW, pieceH),
               ),
             ),
@@ -126,40 +131,15 @@ class _PieceWidgetState extends State<PieceWidget>
 
   Widget _revealed(double w, double h) {
     final minDim = w < h ? w : h;
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          widget.piece.type.displayName,
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: minDim * 0.24,
-            fontWeight: FontWeight.w900,
-            letterSpacing: -0.5,
-          ),
-          textAlign: TextAlign.center,
-        ),
-        if (widget.piece.type.rank != null)
-          Text(
-            '${widget.piece.type.rank}',
-            style: TextStyle(
-              color: const Color(0xFFFFD700),
-              fontSize: minDim * 0.16,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        if (widget.piece.type == PieceType.mine)
-          Text(
-            '💣',
-            style: TextStyle(fontSize: minDim * 0.14),
-          ),
-        if (widget.piece.type == PieceType.flag)
-          Text(
-            '🚩',
-            style: TextStyle(fontSize: minDim * 0.14),
-          ),
-      ],
+    return Text(
+      widget.piece.type.displayName,
+      style: TextStyle(
+        color: Colors.white,
+        fontSize: minDim * 0.28,
+        fontWeight: FontWeight.w900,
+        letterSpacing: -0.5,
+      ),
+      textAlign: TextAlign.center,
     );
   }
 

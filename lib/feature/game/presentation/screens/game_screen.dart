@@ -41,12 +41,6 @@ class GameScreen extends StatelessWidget {
         ),
 
         // ── Overlays ──────────────────────────────────────────────────
-        if (phase == GamePhase.passTurn)
-          PassTurnOverlay(controller: controller),
-
-        if (phase == GamePhase.battleAnimation)
-          BattleResultOverlay(controller: controller),
-
         if (phase == GamePhase.ended) GameEndOverlay(controller: controller),
       ],
     );
