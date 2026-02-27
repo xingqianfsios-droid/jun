@@ -163,12 +163,18 @@ class _PieceWidgetState extends State<PieceWidget>
     );
   }
 
-  Color get _baseColor => widget.piece.camp == Camp.red
-      ? const Color(0xFFC62828)
-      : const Color(0xFF1565C0);
+  Color get _baseColor {
+    if (!_showFront) return const Color(0xFF5D4037);
+    return widget.piece.camp == Camp.red
+        ? const Color(0xFFC62828)
+        : const Color(0xFF1565C0);
+  }
 
-  Color get _borderColor => widget.piece.camp == Camp.red
-      ? const Color(0xFFEF9A9A)
-      : const Color(0xFF90CAF9);
+  Color get _borderColor {
+    if (!_showFront) return const Color(0xFFBCAAA4);
+    return widget.piece.camp == Camp.red
+        ? const Color(0xFFEF9A9A)
+        : const Color(0xFF90CAF9);
+  }
 }
 

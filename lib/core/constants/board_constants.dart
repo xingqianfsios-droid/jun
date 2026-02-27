@@ -106,4 +106,11 @@ class BoardConstants {
       for (int col = 0; col < cols; col++)
         if (!isCamp(Position(row, col))) Position(row, col),
   ];
+
+  /// All 50 valid placement positions across the entire board (excluding camps).
+  static List<Position> get allValidPositions => [
+    for (int row = 0; row < rows; row++)
+      for (int col = 0; col < cols; col++)
+        if (!isCamp(Position(row, col))) Position(row, col),
+  ];
 }

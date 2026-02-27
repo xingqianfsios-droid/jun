@@ -1,6 +1,5 @@
 import '../../../core/constants/board_constants.dart';
 import '../domain/entities/piece.dart';
-import '../domain/entities/position.dart';
 import '../domain/enums/camp.dart';
 import '../domain/enums/piece_type.dart';
 
@@ -8,70 +7,41 @@ import '../domain/enums/piece_type.dart';
 class BoardInitializer {
   BoardInitializer._();
 
-  /// Returns all 50 pieces (25 per side) with random starting positions.
-  /// The flag is always placed in one of the two headquarters cells.
-  /// Camp cells (行营) are left empty at the start.
+  /// Returns all 50 pieces (25 per side) randomly distributed across the
+  /// entire board. Camp cells (行营) are left empty at the start.
+  /// Pieces from both sides are fully intermixed — no per-side zones.
   static List<Piece> createInitialPieces() {
-    return [
-      ..._createSidePieces(Camp.blue),
-      ..._createSidePieces(Camp.red),
-    ];
-  }
-
-  static List<Piece> _createSidePieces(Camp camp) {
-    final hqList = (camp == Camp.blue
-            ? BoardConstants.blueHqCells.toList()
-            : BoardConstants.redHqCells.toList())
-      ..shuffle();
-
-    // Valid positions already exclude camp cells.
-    final allPositions = (camp == Camp.blue
-            ? BoardConstants.blueValidPositions
-            : BoardConstants.redValidPositions)
-      ..shuffle();
-
-    // Flag occupies a random HQ cell.
-    final Position flagPos = hqList.first;
-
-    // Remaining positions – remove the HQ taken by the flag.
-    final List<Position> remaining =
-        allPositions.where((p) => p != flagPos).toList();
-
-    // Build the ordered type list (all types except flag).
-    final List<PieceType> types = [];
-    for (final type in PieceType.values) {
-      if (type == PieceType.flag) continue;
-      for (int i = 0; i < type.count; i++) {
-        types.add(type);
+    // Build all 50 piece descriptors (camp + type).
+    final List<_PieceSpec> specs = [];
+    for (final camp in Camp.values) {
+      for (final type in PieceType.values) {
+        for (int i = 0; i < type.count; i++) {
+          specs.add(_PieceSpec(camp, type, i));
+        }
       }
     }
-    types.shuffle();
+    specs.shuffle();
 
-    final List<Piece> pieces = [];
+    // 50 valid positions (excludes 10 camp cells).
+    final positions = BoardConstants.allValidPositions..shuffle();
 
-    // Place the flag.
-    pieces.add(
-      Piece(
-        id: '${camp.name}_flag',
-        camp: camp,
-        type: PieceType.flag,
-        position: flagPos,
-      ),
-    );
-
-    // Place the rest.
-    for (int i = 0; i < types.length; i++) {
-      pieces.add(
+    // Pair each spec with a position.
+    return [
+      for (int i = 0; i < specs.length; i++)
         Piece(
-          id: '${camp.name}_${types[i].name}_$i',
-          camp: camp,
-          type: types[i],
-          position: remaining[i],
+          id: '${specs[i].camp.name}_${specs[i].type.name}_${specs[i].index}',
+          camp: specs[i].camp,
+          type: specs[i].type,
+          position: positions[i],
         ),
-      );
-    }
-
-    return pieces;
+    ];
   }
+}
+
+class _PieceSpec {
+  const _PieceSpec(this.camp, this.type, this.index);
+  final Camp camp;
+  final PieceType type;
+  final int index;
 }
 
