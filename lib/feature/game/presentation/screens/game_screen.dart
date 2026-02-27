@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 
 import '../../../../core/widgets/scale_button.dart';
 import '../../domain/enums/camp.dart';
+import '../../engine/ai_player.dart';
 import '../controllers/game_controller.dart';
 import '../widgets/board_widget.dart';
 import '../widgets/game_overlays.dart';
@@ -61,6 +62,8 @@ class GameScreen extends StatelessWidget {
                   const Spacer(),
                   _TurnBadge(controller: controller),
                   const Spacer(),
+                  _DifficultyChip(controller: controller),
+                  const SizedBox(width: 8),
                   ScaleButton(
                     onTap: () => controller.initGame(),
                     child: Container(
@@ -103,26 +106,89 @@ class _TurnBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final camp = controller.currentTurn.value;
-    final isRed = camp == Camp.red;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-      decoration: BoxDecoration(
-        color: isRed
-            ? const Color(0xFFC62828).withAlpha(200)
-            : const Color(0xFF1565C0).withAlpha(200),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Text(
-        '${camp.displayName} 回合',
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 14,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 2,
+    return Obx(() {
+      final camp = controller.currentTurn.value;
+      final isRed = camp == Camp.red;
+      return AnimatedContainer(
+        duration: const Duration(milliseconds: 300),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+        decoration: BoxDecoration(
+          color: isRed
+              ? const Color(0xFFC62828).withAlpha(200)
+              : const Color(0xFF1565C0).withAlpha(200),
+          borderRadius: BorderRadius.circular(16),
         ),
-      ),
-    );
+        child: Text(
+          '${camp.displayName} 回合',
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 2,
+          ),
+        ),
+      );
+    });
+  }
+}
+
+// ── Difficulty selector chip ───────────────────────────────────────────────
+
+class _DifficultyChip extends StatelessWidget {
+  const _DifficultyChip({required this.controller});
+
+  final GameController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      final diff = controller.aiDifficulty.value;
+      return ScaleButton(
+        onTap: _cycleDifficulty,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: _color(diff).withAlpha(180),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text(
+            _label(diff),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      );
+    });
+  }
+
+  void _cycleDifficulty() {
+    final values = AiDifficulty.values;
+    final next = (controller.aiDifficulty.value.index + 1) % values.length;
+    controller.aiDifficulty.value = values[next];
+  }
+
+  static String _label(AiDifficulty d) {
+    switch (d) {
+      case AiDifficulty.easy:
+        return '低级';
+      case AiDifficulty.medium:
+        return '中级';
+      case AiDifficulty.hard:
+        return '高级';
+    }
+  }
+
+  static Color _color(AiDifficulty d) {
+    switch (d) {
+      case AiDifficulty.easy:
+        return const Color(0xFF4CAF50);
+      case AiDifficulty.medium:
+        return const Color(0xFFFF9800);
+      case AiDifficulty.hard:
+        return const Color(0xFFF44336);
+    }
   }
 }

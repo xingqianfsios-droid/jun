@@ -25,7 +25,10 @@ class BoardWidget extends StatelessWidget {
       builder: (context, constraints) {
         final cellW = constraints.maxWidth / BoardConstants.cols;
         final cellH = constraints.maxHeight / BoardConstants.rows;
-        final cellSize = cellW < cellH ? cellW : cellH;
+        // Limit board height to 85% of available space to avoid over-stretching.
+        final maxCellH = (constraints.maxHeight * 0.85) / BoardConstants.rows;
+        final candidateH = cellH < maxCellH ? cellH : maxCellH;
+        final cellSize = cellW < candidateH ? cellW : candidateH;
 
         return Center(
           child: SizedBox(
@@ -40,7 +43,6 @@ class BoardWidget extends StatelessWidget {
                       cellSize: cellSize,
                       selectedPosition:
                           controller.selectedPiece.value?.position,
-                      validMovePositions: controller.validMoves.toList(),
                     ),
                     child: const SizedBox.expand(),
                   ),

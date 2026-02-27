@@ -11,12 +11,10 @@ class BoardPainter extends CustomPainter {
   const BoardPainter({
     required this.cellSize,
     required this.selectedPosition,
-    required this.validMovePositions,
   });
 
   final double cellSize;
   final Position? selectedPosition;
-  final List<Position> validMovePositions;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -65,8 +63,6 @@ class BoardPainter extends CustomPainter {
     // Horizontal roads: connect adjacent cells in each row
     for (int row = 0; row < BoardConstants.rows; row++) {
       for (int col = 0; col < BoardConstants.cols - 1; col++) {
-        // Skip road across river (between row 5 and 6 is the gap,
-        // but horizontal roads within a row are fine)
         canvas.drawLine(_center(row, col), _center(row, col + 1), roadPaint);
       }
     }
@@ -74,8 +70,8 @@ class BoardPainter extends CustomPainter {
     // Vertical roads: connect adjacent cells in each column
     for (int col = 0; col < BoardConstants.cols; col++) {
       for (int row = 0; row < BoardConstants.rows - 1; row++) {
-        // Skip vertical road across river gap (row 5 to row 6)
-        if (row == 5) continue;
+        // Skip vertical road across river EXCEPT for railway columns (0, 2, 4)
+        if (row == 5 && col != 0 && col != 2 && col != 4) continue;
         canvas.drawLine(_center(row, col), _center(row + 1, col), roadPaint);
       }
     }
@@ -130,22 +126,20 @@ class BoardPainter extends CustomPainter {
       );
     }
 
-    // Vertical railways: cols 0 and 4, rows 1–10
+    // Vertical railways: cols 0 and 4 (frame edges of each half)
     for (final col in [0, 4]) {
+      // Upper half: rows 1–5
       _drawDashedLine(
-        canvas,
-        _center(1, col),
-        _center(5, col),
-        blackBase,
-        whiteDash,
-      );
+          canvas, _center(1, col), _center(5, col), blackBase, whiteDash);
+      // Lower half: rows 6–10
       _drawDashedLine(
-        canvas,
-        _center(6, col),
-        _center(10, col),
-        blackBase,
-        whiteDash,
-      );
+          canvas, _center(6, col), _center(10, col), blackBase, whiteDash);
+    }
+
+    // River crossing connections: cols 0, 2, 4 (row 5 to row 6)
+    for (final col in [0, 2, 4]) {
+      _drawDashedLine(
+          canvas, _center(5, col), _center(6, col), blackBase, whiteDash);
     }
   }
 
@@ -233,12 +227,11 @@ class BoardPainter extends CustomPainter {
     }
   }
 
-  // ── Selection / valid-move highlights ────────────────────────────────
+  // ── Selection highlight (gold border on selected piece) ────────────────
 
   void _drawHighlights(Canvas canvas) {
-    final cornerRadius = Radius.circular(cellSize * 0.1);
-
     if (selectedPosition != null) {
+      final cornerRadius = Radius.circular(cellSize * 0.1);
       final rRect =
           RRect.fromRectAndRadius(_cellRect(selectedPosition!), cornerRadius);
       canvas.drawRRect(
@@ -253,18 +246,6 @@ class BoardPainter extends CustomPainter {
           ..strokeWidth = 2.5,
       );
     }
-
-    final moveFill = Paint()..color = const Color(0xFF00E676).withAlpha(40);
-    final moveBorder = Paint()
-      ..color = const Color(0xFF00E676).withAlpha(160)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-
-    for (final pos in validMovePositions) {
-      final rRect = RRect.fromRectAndRadius(_cellRect(pos), cornerRadius);
-      canvas.drawRRect(rRect, moveFill);
-      canvas.drawRRect(rRect, moveBorder);
-    }
   }
 
   Rect _cellRect(Position pos) => Rect.fromLTWH(
@@ -276,16 +257,5 @@ class BoardPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(BoardPainter old) =>
-      old.cellSize != cellSize ||
-      old.selectedPosition != selectedPosition ||
-      !_listEquals(old.validMovePositions, validMovePositions);
-
-  static bool _listEquals(List<Position> a, List<Position> b) {
-    if (identical(a, b)) return true;
-    if (a.length != b.length) return false;
-    for (int i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
-  }
+      old.cellSize != cellSize || old.selectedPosition != selectedPosition;
 }

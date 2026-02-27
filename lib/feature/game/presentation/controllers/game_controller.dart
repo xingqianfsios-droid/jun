@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:get/get.dart';
 
 import '../../domain/entities/piece.dart';
 import '../../domain/entities/position.dart';
 import '../../domain/enums/camp.dart';
 import '../../domain/enums/piece_type.dart';
+import '../../engine/ai_player.dart';
 import '../../engine/battle_engine.dart';
 import '../../engine/board_initializer.dart';
 import '../../engine/move_validator.dart';
@@ -28,6 +31,14 @@ class GameController extends GetxController {
   final phase = GamePhase.playing.obs;
   final winner = Rxn<Camp>();
 
+  /// The camp controlled by AI (null = both players are human).
+  final aiCamp = Rx<Camp?>(Camp.blue);
+
+  /// AI difficulty level.
+  final aiDifficulty = AiDifficulty.medium.obs;
+
+  Timer? _aiTimer;
+
   // Battle animation data
   final lastBattleAttacker = Rxn<Piece>();
   final lastBattleDefender = Rxn<Piece>();
@@ -35,10 +46,22 @@ class GameController extends GetxController {
   final battleEffectPosition = Rxn<Position>(); // Clash effect location
   final battleEffectKey = 0.obs; // Monotonic counter to force effect replay
 
+  /// Monotonic generation counter – incremented on every `initGame()` call
+  /// so that stale `Future.delayed` callbacks from a previous game are ignored.
+  int _gameGeneration = 0;
+
+  @override
+  void onClose() {
+    _aiTimer?.cancel();
+    super.onClose();
+  }
+
   // ── Public API ─────────────────────────────────────────────────────────
 
   /// Resets the board and starts a new game.
   void initGame() {
+    _aiTimer?.cancel();
+    _gameGeneration++;
     pieces.value = BoardInitializer.createInitialPieces();
     currentTurn.value = Camp.red;
     selectedPiece.value = null;
@@ -55,6 +78,8 @@ class GameController extends GetxController {
   /// Called when the user taps a board cell at [pos].
   void onCellTapped(Position pos) {
     if (phase.value != GamePhase.playing) return;
+    // Block human input during AI's turn.
+    if (aiCamp.value != null && currentTurn.value == aiCamp.value) return;
 
     final tapped = _pieceAt(pos);
     final selected = selectedPiece.value;
@@ -149,6 +174,7 @@ class GameController extends GetxController {
     final targetPos = defender.position;
     final attackerId = attacker.id;
     final defenderId = defender.id;
+    final gen = _gameGeneration;
 
     // Pre-compute overlay display data.
     final revealedAttacker = attacker.copyWith(isRevealed: true);
@@ -168,12 +194,14 @@ class GameController extends GetxController {
 
     // ── Phase 2 (650ms): Attacker charges toward defender ───────────
     Future.delayed(const Duration(milliseconds: 650), () {
+      if (_gameGeneration != gen) return;
       if (phase.value != GamePhase.battleReveal) return;
       _updatePieceById(attackerId, (p) => p.copyWith(position: targetPos));
     });
 
     // ── Phase 3 (950ms): Impact effect + apply battle outcome ───────
     Future.delayed(const Duration(milliseconds: 950), () {
+      if (_gameGeneration != gen) return;
       if (phase.value != GamePhase.battleReveal) return;
       battleEffectPosition.value = targetPos;
       battleEffectKey.value++;
@@ -205,6 +233,7 @@ class GameController extends GetxController {
 
       // Brief delay for impact effect, then next turn.
       Future.delayed(const Duration(milliseconds: 500), () {
+        if (_gameGeneration != gen) return;
         if (phase.value == GamePhase.ended) return;
         battleEffectPosition.value = null;
         _nextTurn();
@@ -225,7 +254,48 @@ class GameController extends GetxController {
     _checkNoMoveWin();
     if (phase.value != GamePhase.ended) {
       phase.value = GamePhase.playing;
+      _tryAiTurn();
     }
+  }
+
+  /// If the current turn belongs to the AI, schedule an automatic action.
+  void _tryAiTurn() {
+    if (aiCamp.value == null) return;
+    if (currentTurn.value != aiCamp.value) return;
+    if (phase.value != GamePhase.playing) return;
+
+    _aiTimer?.cancel();
+    _aiTimer = Timer(const Duration(milliseconds: 800), () {
+      if (phase.value != GamePhase.playing) return;
+      if (currentTurn.value != aiCamp.value) return;
+
+      final action = AiPlayer.chooseAction(
+        aiCamp.value!,
+        pieces.toList(),
+        aiDifficulty.value,
+      );
+      if (action == null) {
+        _endGame(aiCamp.value!.opponent);
+        return;
+      }
+
+      switch (action) {
+        case AiFlip(:final piece):
+          final current = _pieceAt(piece.position);
+          if (current != null && !current.isRevealed) {
+            _executeFlip(current);
+          }
+        case AiMove(:final piece, :final target):
+          final current = _pieceAt(piece.position);
+          if (current == null) return;
+          final targetPiece = _pieceAt(target);
+          if (targetPiece == null) {
+            _executeMove(current, target);
+          } else if (targetPiece.camp != current.camp) {
+            _executeAttack(current, targetPiece);
+          }
+      }
+    });
   }
 
   // ── Win conditions ─────────────────────────────────────────────────────
