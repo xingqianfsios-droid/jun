@@ -38,16 +38,55 @@ class MoveValidator {
       }
     }
 
+    // Camp-to-camp jumping (diagonal connections between camp cells).
+    _addCampJumpMoves(piece, occupied, moves);
+
     return moves.toList();
   }
 
-  // ── One-step orthogonal movement ─────────────────────────────────────
+  // ── Attack legality check ───────────────────────────────────────────
+
+  /// Whether [attacker] is allowed to voluntarily move onto [defender].
+  ///
+  /// Rules:
+  /// - Unrevealed defender → always allowed (hidden information).
+  /// - Bomb → can attack anyone (mutual destruction).
+  /// - Engineer vs mine → allowed (engineer wins).
+  /// - Other vs revealed mine → blocked (mine wins, so can't voluntarily attack).
+  /// - Defender is flag or bomb → allowed.
+  /// - Ranked combat → only if attacker rank >= defender rank.
+  static bool _canAttack(Piece attacker, Piece defender) {
+    if (attacker.camp == defender.camp) return false;
+    if (!defender.isRevealed) return true;
+
+    if (attacker.type == PieceType.bomb) return true;
+
+    if (attacker.type == PieceType.engineer &&
+        defender.type == PieceType.mine) {
+      return true;
+    }
+
+    if (defender.type == PieceType.mine) return false;
+    if (defender.type == PieceType.flag) return true;
+    if (defender.type == PieceType.bomb) return true;
+
+    final attackRank = attacker.type.rank;
+    final defendRank = defender.type.rank;
+    if (attackRank != null && defendRank != null) {
+      return attackRank >= defendRank;
+    }
+
+    return true;
+  }
+
+  // ── One-step orthogonal + diagonal-camp movement ────────────────────
 
   static void _addOrthogonalMoves(
     Piece piece,
     Map<Position, Piece> occupied,
     Set<Position> moves,
   ) {
+    // Cardinal directions (always).
     for (final dir in _directions) {
       final target = Position(
         piece.position.row + dir.row,
@@ -59,8 +98,46 @@ class MoveValidator {
       if (occupant == null) {
         moves.add(target);
       } else if (occupant.camp != piece.camp &&
-          !BoardConstants.isCamp(target)) {
+          !BoardConstants.isCamp(target) &&
+          _canAttack(piece, occupant)) {
         moves.add(target);
+      }
+    }
+
+    // Diagonal directions: only when source or target is a camp.
+    if (BoardConstants.isCamp(piece.position)) {
+      // Piece is in camp → can move diagonally to any adjacent cell.
+      for (final dir in BoardConstants.diagonalDirections) {
+        final target = Position(
+          piece.position.row + dir.row,
+          piece.position.col + dir.col,
+        );
+        if (!BoardConstants.isValidPosition(target.row, target.col)) continue;
+
+        final occupant = occupied[target];
+        if (occupant == null) {
+          moves.add(target);
+        } else if (occupant.camp != piece.camp &&
+            !BoardConstants.isCamp(target) &&
+            _canAttack(piece, occupant)) {
+          moves.add(target);
+        }
+      }
+    } else {
+      // Piece is NOT in camp → can only move diagonally INTO a camp.
+      for (final dir in BoardConstants.diagonalDirections) {
+        final target = Position(
+          piece.position.row + dir.row,
+          piece.position.col + dir.col,
+        );
+        if (!BoardConstants.isValidPosition(target.row, target.col)) continue;
+        if (!BoardConstants.isCamp(target)) continue;
+
+        final occupant = occupied[target];
+        if (occupant == null) {
+          moves.add(target);
+        }
+        // Cannot attack a piece in camp, so only add if empty.
       }
     }
   }
@@ -86,7 +163,8 @@ class MoveValidator {
           moves.add(current);
           current = Position(current.row + dir.row, current.col + dir.col);
         } else if (occupant.camp != piece.camp &&
-            !BoardConstants.isCamp(current)) {
+            !BoardConstants.isCamp(current) &&
+            _canAttack(piece, occupant)) {
           moves.add(current);
           break;
         } else {
@@ -128,11 +206,45 @@ class MoveValidator {
           moves.add(next);
           queue.add(next);
         } else if (occupant.camp != piece.camp &&
-            !BoardConstants.isCamp(next)) {
+            !BoardConstants.isCamp(next) &&
+            _canAttack(piece, occupant)) {
           // Enemy piece not in camp — can attack but stop here.
           moves.add(next);
         }
         // Own piece or protected camp — blocked, don't continue.
+      }
+    }
+  }
+
+  // ── Camp-to-camp jumping (diagonal connections between camps) ──────
+
+  /// If [piece] is in a camp, it can jump to connected camps via
+  /// diagonal camp-to-camp links, as long as intermediate camps are empty.
+  static void _addCampJumpMoves(
+    Piece piece,
+    Map<Position, Piece> occupied,
+    Set<Position> moves,
+  ) {
+    if (!BoardConstants.isCamp(piece.position)) return;
+
+    final visited = <Position>{piece.position};
+    final queue = Queue<Position>();
+    queue.add(piece.position);
+
+    while (queue.isNotEmpty) {
+      final current = queue.removeFirst();
+
+      for (final neighbor in BoardConstants.diagonalCampNeighbors(current)) {
+        if (visited.contains(neighbor)) continue;
+        visited.add(neighbor);
+
+        final occupant = occupied[neighbor];
+        if (occupant == null) {
+          // Empty camp — can land here AND continue through.
+          moves.add(neighbor);
+          queue.add(neighbor);
+        }
+        // Occupied camp — cannot pass through or attack in camp.
       }
     }
   }

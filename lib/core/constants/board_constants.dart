@@ -80,6 +80,24 @@ class BoardConstants {
     const Position(9, 4),
   };
 
+  // ── Diagonal directions (used for camp connections) ────────────────────
+  static const List<Position> diagonalDirections = [
+    Position(-1, -1),
+    Position(-1, 1),
+    Position(1, -1),
+    Position(1, 1),
+  ];
+
+  /// Returns camp cells diagonally adjacent to [pos].
+  static List<Position> diagonalCampNeighbors(Position pos) {
+    if (!isCamp(pos)) return const [];
+    return [
+      for (final d in diagonalDirections)
+        if (isCamp(Position(pos.row + d.row, pos.col + d.col)))
+          Position(pos.row + d.row, pos.col + d.col),
+    ];
+  }
+
   // ── Helpers ─────────────────────────────────────────────────────────────
 
   /// Returns true when [row]/[col] is within the board bounds.

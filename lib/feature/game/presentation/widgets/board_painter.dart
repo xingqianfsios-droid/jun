@@ -190,6 +190,11 @@ class BoardPainter extends CustomPainter {
   // ── Camps (行营: green circle) ────────────────────────────────────────
 
   void _drawCamps(Canvas canvas) {
+    // Fill with background color to "erase" lines passing through camp.
+    final bgFill = Paint()
+      ..color = const Color(0xFFDEC9A0)
+      ..style = PaintingStyle.fill;
+
     final strokePaint = Paint()
       ..color = const Color(0xFF4CAF50)
       ..style = PaintingStyle.stroke
@@ -198,6 +203,9 @@ class BoardPainter extends CustomPainter {
     for (final pos in BoardConstants.campCells) {
       final center = _center(pos.row, pos.col);
       final r = cellSize * 0.28;
+      // Mask out all lines through the camp area.
+      canvas.drawCircle(center, r + 2, bgFill);
+      // Draw the green stroke ring on top.
       canvas.drawCircle(center, r, strokePaint);
     }
   }
