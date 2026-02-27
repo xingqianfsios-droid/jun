@@ -11,10 +11,12 @@ class BoardPainter extends CustomPainter {
   const BoardPainter({
     required this.cellSize,
     required this.selectedPosition,
+    this.aiHighlightPosition,
   });
 
   final double cellSize;
   final Position? selectedPosition;
+  final Position? aiHighlightPosition;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -227,25 +229,33 @@ class BoardPainter extends CustomPainter {
     }
   }
 
-  // ── Selection highlight (gold border on selected piece) ────────────────
+  // ── Selection / AI highlights ─────────────────────────────────────────
 
   void _drawHighlights(Canvas canvas) {
+    // Human selection (gold)
     if (selectedPosition != null) {
-      final cornerRadius = Radius.circular(cellSize * 0.1);
-      final rRect =
-          RRect.fromRectAndRadius(_cellRect(selectedPosition!), cornerRadius);
-      canvas.drawRRect(
-        rRect,
-        Paint()..color = const Color(0xFFFFD700).withAlpha(50),
-      );
-      canvas.drawRRect(
-        rRect,
-        Paint()
-          ..color = const Color(0xFFFFD700).withAlpha(200)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.5,
-      );
+      _drawCellHighlight(canvas, selectedPosition!, const Color(0xFFFFD700));
     }
+    // AI move indicator (cyan)
+    if (aiHighlightPosition != null) {
+      _drawCellHighlight(canvas, aiHighlightPosition!, const Color(0xFF00BCD4));
+    }
+  }
+
+  void _drawCellHighlight(Canvas canvas, Position pos, Color color) {
+    final cornerRadius = Radius.circular(cellSize * 0.1);
+    final rRect = RRect.fromRectAndRadius(_cellRect(pos), cornerRadius);
+    canvas.drawRRect(
+      rRect,
+      Paint()..color = color.withAlpha(50),
+    );
+    canvas.drawRRect(
+      rRect,
+      Paint()
+        ..color = color.withAlpha(200)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5,
+    );
   }
 
   Rect _cellRect(Position pos) => Rect.fromLTWH(
@@ -257,5 +267,7 @@ class BoardPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(BoardPainter old) =>
-      old.cellSize != cellSize || old.selectedPosition != selectedPosition;
+      old.cellSize != cellSize ||
+      old.selectedPosition != selectedPosition ||
+      old.aiHighlightPosition != aiHighlightPosition;
 }

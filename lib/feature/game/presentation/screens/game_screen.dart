@@ -83,7 +83,7 @@ class GameScreen extends StatelessWidget {
             // ── Board fills remaining space ──────────────────────────
             const Expanded(
               child: Padding(
-                padding: EdgeInsets.fromLTRB(8, 0, 8, 12),
+                padding: EdgeInsets.fromLTRB(2, 8, 2, 20),
                 child: BoardWidget(),
               ),
             ),
@@ -107,19 +107,22 @@ class _TurnBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Obx(() {
+      final campAssigned = controller.humanCamp.value != null;
       final camp = controller.currentTurn.value;
       final isRed = camp == Camp.red;
       return AnimatedContainer(
         duration: const Duration(milliseconds: 300),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
         decoration: BoxDecoration(
-          color: isRed
-              ? const Color(0xFFC62828).withAlpha(200)
-              : const Color(0xFF1565C0).withAlpha(200),
+          color: campAssigned
+              ? (isRed
+                  ? const Color(0xFFC62828).withAlpha(200)
+                  : const Color(0xFF1565C0).withAlpha(200))
+              : Colors.black.withAlpha(120),
           borderRadius: BorderRadius.circular(16),
         ),
         child: Text(
-          '${camp.displayName} 回合',
+          campAssigned ? '${camp.displayName} 回合' : '请翻棋',
           style: const TextStyle(
             color: Colors.white,
             fontSize: 14,

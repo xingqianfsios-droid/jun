@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../../../core/constants/board_constants.dart';
 import '../domain/entities/piece.dart';
 import '../domain/entities/position.dart';
 import '../domain/enums/camp.dart';
@@ -114,6 +115,10 @@ class AiPlayer {
         } else {
           // Movement: slight preference for central positions
           score = 1.0 + (2 - (target.col - 2).abs()) * 0.3;
+          // Strong preference for entering camp (safe zone)
+          if (BoardConstants.isCamp(target)) {
+            score += 8.0;
+          }
         }
 
         if (score > 0) {
@@ -187,6 +192,12 @@ class AiPlayer {
           score += advanceBonus.clamp(0.0, 2.0);
           // Central column preference
           score += (2 - (target.col - 2).abs()) * 0.3;
+          // Strong preference for entering camp (safe zone)
+          if (BoardConstants.isCamp(target)) {
+            score += 10.0;
+            // Extra bonus for protecting high-value pieces in camp
+            if (_pieceValue(piece.type) >= 7) score += 5.0;
+          }
           // Avoid moving high-value pieces into danger
           if (_pieceValue(piece.type) >= 8) {
             if (_isThreatenedAt(target, camp, occupied)) {

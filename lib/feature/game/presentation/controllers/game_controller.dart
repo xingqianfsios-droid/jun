@@ -31,8 +31,11 @@ class GameController extends GetxController {
   final phase = GamePhase.playing.obs;
   final winner = Rxn<Camp>();
 
-  /// The camp controlled by AI (null = both players are human).
-  final aiCamp = Rx<Camp?>(Camp.blue);
+  /// The camp controlled by the human (null until first flip).
+  final humanCamp = Rxn<Camp>();
+
+  /// The camp controlled by AI (null until first flip).
+  final aiCamp = Rxn<Camp>();
 
   /// AI difficulty level.
   final aiDifficulty = AiDifficulty.medium.obs;
@@ -45,6 +48,9 @@ class GameController extends GetxController {
   final lastBattleResult = RxnString();
   final battleEffectPosition = Rxn<Position>(); // Clash effect location
   final battleEffectKey = 0.obs; // Monotonic counter to force effect replay
+
+  /// Position highlighted during AI's turn (shows which piece AI is acting on).
+  final aiHighlightPosition = Rxn<Position>();
 
   /// Monotonic generation counter – incremented on every `initGame()` call
   /// so that stale `Future.delayed` callbacks from a previous game are ignored.
@@ -64,6 +70,8 @@ class GameController extends GetxController {
     _gameGeneration++;
     pieces.value = BoardInitializer.createInitialPieces();
     currentTurn.value = Camp.red;
+    humanCamp.value = null;
+    aiCamp.value = null;
     selectedPiece.value = null;
     validMoves.value = [];
     phase.value = GamePhase.playing;
@@ -73,6 +81,7 @@ class GameController extends GetxController {
     lastBattleResult.value = null;
     battleEffectPosition.value = null;
     battleEffectKey.value = 0;
+    aiHighlightPosition.value = null;
   }
 
   /// Called when the user taps a board cell at [pos].
@@ -138,6 +147,12 @@ class GameController extends GetxController {
     _updatePiece(piece, piece.copyWith(isRevealed: true));
     _clearSelection();
 
+    // First flip determines the human player's camp.
+    if (humanCamp.value == null) {
+      humanCamp.value = piece.camp;
+      aiCamp.value = piece.camp.opponent;
+    }
+
     // Brief delay for flip animation before switching turns.
     phase.value = GamePhase.flipAnimation;
     Future.delayed(const Duration(milliseconds: 600), () {
@@ -147,6 +162,11 @@ class GameController extends GetxController {
   }
 
   void _trySelect(Piece? piece) {
+    // Before camp assignment, only flipping is allowed.
+    if (humanCamp.value == null) {
+      _clearSelection();
+      return;
+    }
     if (piece == null ||
         piece.camp != currentTurn.value ||
         !piece.isRevealed ||
@@ -259,13 +279,18 @@ class GameController extends GetxController {
   }
 
   /// If the current turn belongs to the AI, schedule an automatic action.
+  ///
+  /// Two-phase execution: highlight the piece first (500ms), then execute.
   void _tryAiTurn() {
     if (aiCamp.value == null) return;
     if (currentTurn.value != aiCamp.value) return;
     if (phase.value != GamePhase.playing) return;
 
     _aiTimer?.cancel();
-    _aiTimer = Timer(const Duration(milliseconds: 800), () {
+    final gen = _gameGeneration;
+
+    _aiTimer = Timer(const Duration(milliseconds: 600), () {
+      if (_gameGeneration != gen) return;
       if (phase.value != GamePhase.playing) return;
       if (currentTurn.value != aiCamp.value) return;
 
@@ -279,22 +304,38 @@ class GameController extends GetxController {
         return;
       }
 
+      // Phase 1: Show highlight on the piece the AI is about to act on.
       switch (action) {
         case AiFlip(:final piece):
-          final current = _pieceAt(piece.position);
-          if (current != null && !current.isRevealed) {
-            _executeFlip(current);
-          }
-        case AiMove(:final piece, :final target):
-          final current = _pieceAt(piece.position);
-          if (current == null) return;
-          final targetPiece = _pieceAt(target);
-          if (targetPiece == null) {
-            _executeMove(current, target);
-          } else if (targetPiece.camp != current.camp) {
-            _executeAttack(current, targetPiece);
-          }
+          aiHighlightPosition.value = piece.position;
+        case AiMove(:final piece, target: _):
+          aiHighlightPosition.value = piece.position;
       }
+
+      // Phase 2: Execute after a brief highlight delay.
+      _aiTimer = Timer(const Duration(milliseconds: 400), () {
+        if (_gameGeneration != gen) return;
+        if (phase.value != GamePhase.playing) return;
+
+        aiHighlightPosition.value = null;
+
+        switch (action) {
+          case AiFlip(:final piece):
+            final current = _pieceAt(piece.position);
+            if (current != null && !current.isRevealed) {
+              _executeFlip(current);
+            }
+          case AiMove(:final piece, :final target):
+            final current = _pieceAt(piece.position);
+            if (current == null) return;
+            final targetPiece = _pieceAt(target);
+            if (targetPiece == null) {
+              _executeMove(current, target);
+            } else if (targetPiece.camp != current.camp) {
+              _executeAttack(current, targetPiece);
+            }
+        }
+      });
     });
   }
 

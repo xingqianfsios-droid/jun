@@ -43,6 +43,7 @@ class BoardWidget extends StatelessWidget {
                       cellSize: cellSize,
                       selectedPosition:
                           controller.selectedPiece.value?.position,
+                      aiHighlightPosition: controller.aiHighlightPosition.value,
                     ),
                     child: const SizedBox.expand(),
                   ),

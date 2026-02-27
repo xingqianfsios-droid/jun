@@ -28,13 +28,13 @@ class MoveValidator {
 
     final Set<Position> moves = {};
 
-    _addOrthogonalMoves(piece, occupied, moves);
+    _addOrthogonalMoves(piece, occupied, moves, allPieces);
 
     if (BoardConstants.isRailway(piece.position)) {
       if (piece.type == PieceType.engineer) {
-        _addEngineerRailwayMoves(piece, occupied, moves);
+        _addEngineerRailwayMoves(piece, occupied, moves, allPieces);
       } else {
-        _addStraightRailwayMoves(piece, occupied, moves);
+        _addStraightRailwayMoves(piece, occupied, moves, allPieces);
       }
     }
 
@@ -50,16 +50,30 @@ class MoveValidator {
   ///
   /// Rules:
   /// - Unrevealed defender → always allowed (hidden information).
-  /// - Bomb → can attack anyone (mutual destruction).
+  /// - Flag is protected while any mine of its camp is alive.
+  /// - Bomb → can attack anyone (mutual destruction), except mine-protected flag.
   /// - Engineer vs mine → allowed (engineer wins).
   /// - Other vs revealed mine → blocked (mine wins, so can't voluntarily attack).
-  /// - Defender is flag or bomb → allowed.
+  /// - Defender is bomb → allowed.
   /// - Ranked combat → only if attacker rank >= defender rank.
-  static bool _canAttack(Piece attacker, Piece defender) {
+  static bool _canAttack(
+    Piece attacker,
+    Piece defender,
+    List<Piece> allPieces,
+  ) {
     if (attacker.camp == defender.camp) return false;
     if (!defender.isRevealed) return true;
 
+    // Bomb always causes mutual destruction — even against mine-protected flag.
     if (attacker.type == PieceType.bomb) return true;
+
+    // Flag is protected while its camp still has live mines.
+    if (defender.type == PieceType.flag) {
+      final minesAlive = allPieces.any(
+        (p) => p.camp == defender.camp && p.type == PieceType.mine && p.isAlive,
+      );
+      return !minesAlive;
+    }
 
     if (attacker.type == PieceType.engineer &&
         defender.type == PieceType.mine) {
@@ -67,7 +81,6 @@ class MoveValidator {
     }
 
     if (defender.type == PieceType.mine) return false;
-    if (defender.type == PieceType.flag) return true;
     if (defender.type == PieceType.bomb) return true;
 
     final attackRank = attacker.type.rank;
@@ -85,6 +98,7 @@ class MoveValidator {
     Piece piece,
     Map<Position, Piece> occupied,
     Set<Position> moves,
+    List<Piece> allPieces,
   ) {
     // Cardinal directions (always).
     for (final dir in _directions) {
@@ -99,7 +113,7 @@ class MoveValidator {
         moves.add(target);
       } else if (occupant.camp != piece.camp &&
           !BoardConstants.isCamp(target) &&
-          _canAttack(piece, occupant)) {
+          _canAttack(piece, occupant, allPieces)) {
         moves.add(target);
       }
     }
@@ -119,7 +133,7 @@ class MoveValidator {
           moves.add(target);
         } else if (occupant.camp != piece.camp &&
             !BoardConstants.isCamp(target) &&
-            _canAttack(piece, occupant)) {
+            _canAttack(piece, occupant, allPieces)) {
           moves.add(target);
         }
       }
@@ -148,6 +162,7 @@ class MoveValidator {
     Piece piece,
     Map<Position, Piece> occupied,
     Set<Position> moves,
+    List<Piece> allPieces,
   ) {
     for (final dir in _directions) {
       var current = Position(
@@ -164,7 +179,7 @@ class MoveValidator {
           current = Position(current.row + dir.row, current.col + dir.col);
         } else if (occupant.camp != piece.camp &&
             !BoardConstants.isCamp(current) &&
-            _canAttack(piece, occupant)) {
+            _canAttack(piece, occupant, allPieces)) {
           moves.add(current);
           break;
         } else {
@@ -180,6 +195,7 @@ class MoveValidator {
     Piece piece,
     Map<Position, Piece> occupied,
     Set<Position> moves,
+    List<Piece> allPieces,
   ) {
     final visited = <Position>{piece.position};
     final queue = Queue<Position>();
@@ -207,7 +223,7 @@ class MoveValidator {
           queue.add(next);
         } else if (occupant.camp != piece.camp &&
             !BoardConstants.isCamp(next) &&
-            _canAttack(piece, occupant)) {
+            _canAttack(piece, occupant, allPieces)) {
           // Enemy piece not in camp — can attack but stop here.
           moves.add(next);
         }
