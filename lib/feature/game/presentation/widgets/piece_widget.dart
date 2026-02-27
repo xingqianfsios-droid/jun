@@ -94,7 +94,7 @@ class _PieceWidgetState extends State<PieceWidget>
             child: Container(
               decoration: BoxDecoration(
                 color: _baseColor,
-                shape: BoxShape.circle,
+                borderRadius: BorderRadius.circular(size * 0.15),
                 border: Border.all(color: _borderColor, width: 2.0),
                 boxShadow: const [
                   BoxShadow(

@@ -211,7 +211,7 @@ class _PieceCard extends StatelessWidget {
           height: 64,
           decoration: BoxDecoration(
             color: campColor.withAlpha(isDead ? 80 : 220),
-            shape: BoxShape.circle,
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: isDead ? Colors.grey : const Color(0xFFFFD700),
               width: 2,

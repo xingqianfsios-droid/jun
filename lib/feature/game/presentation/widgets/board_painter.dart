@@ -190,16 +190,45 @@ class BoardPainter extends CustomPainter {
   // ── Camps (行营: green circle) ────────────────────────────────────────
 
   void _drawCamps(Canvas canvas) {
-    final campPaint = Paint()
-      ..color = const Color(0xFF00C853)
+    final fillPaint = Paint()
+      ..color = const Color(0xFF00C853).withAlpha(30)
+      ..style = PaintingStyle.fill;
+
+    final strokePaint = Paint()
+      ..color = const Color(0xFF00C853).withAlpha(200)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5;
+      ..strokeWidth = 2.0;
+
+    final crossPaint = Paint()
+      ..color = const Color(0xFF00C853).withAlpha(100)
+      ..strokeWidth = 1.5
+      ..strokeCap = StrokeCap.round;
+
     for (final pos in BoardConstants.campCells) {
-      canvas.drawCircle(
-        Offset((pos.col + 0.5) * cellSize, (pos.row + 0.5) * cellSize),
-        cellSize * 0.35,
-        campPaint,
+      final center = Offset(
+        (pos.col + 0.5) * cellSize,
+        (pos.row + 0.5) * cellSize,
       );
+      final r = cellSize * 0.35;
+
+      // Subtle filled background
+      canvas.drawCircle(center, r, fillPaint);
+
+      // Diagonal cross lines (traditional camp X pattern)
+      final d = r * 0.65;
+      canvas.drawLine(
+        Offset(center.dx - d, center.dy - d),
+        Offset(center.dx + d, center.dy + d),
+        crossPaint,
+      );
+      canvas.drawLine(
+        Offset(center.dx + d, center.dy - d),
+        Offset(center.dx - d, center.dy + d),
+        crossPaint,
+      );
+
+      // Green stroke ring
+      canvas.drawCircle(center, r, strokePaint);
     }
   }
 
@@ -245,29 +274,34 @@ class BoardPainter extends CustomPainter {
   // ── Selection / valid-move highlights ────────────────────────────────
 
   void _drawHighlights(Canvas canvas) {
+    final cornerRadius = Radius.circular(cellSize * 0.1);
+
     if (selectedPosition != null) {
-      canvas.drawRect(
-        _cellRect(selectedPosition!),
-        Paint()..color = const Color(0xFFFFFF00).withAlpha(80),
+      final rRect =
+          RRect.fromRectAndRadius(_cellRect(selectedPosition!), cornerRadius);
+      canvas.drawRRect(
+        rRect,
+        Paint()..color = const Color(0xFFFFD700).withAlpha(50),
       );
-      canvas.drawRect(
-        _cellRect(selectedPosition!),
+      canvas.drawRRect(
+        rRect,
         Paint()
-          ..color = const Color(0xFFFFD700)
+          ..color = const Color(0xFFFFD700).withAlpha(200)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 3.0,
+          ..strokeWidth = 2.5,
       );
     }
 
-    final moveFill = Paint()..color = const Color(0xFF00E676).withAlpha(70);
+    final moveFill = Paint()..color = const Color(0xFF00E676).withAlpha(40);
     final moveBorder = Paint()
-      ..color = const Color(0xFF00E676)
+      ..color = const Color(0xFF00E676).withAlpha(160)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0;
+      ..strokeWidth = 1.5;
 
     for (final pos in validMovePositions) {
-      canvas.drawRect(_cellRect(pos), moveFill);
-      canvas.drawRect(_cellRect(pos), moveBorder);
+      final rRect = RRect.fromRectAndRadius(_cellRect(pos), cornerRadius);
+      canvas.drawRRect(rRect, moveFill);
+      canvas.drawRRect(rRect, moveBorder);
     }
   }
 

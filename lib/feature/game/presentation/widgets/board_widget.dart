@@ -50,18 +50,21 @@ class BoardWidget extends StatelessWidget {
                 _TapLayer(controller: controller, cellSize: cellSize),
 
                 // ── Pieces layer (AnimatedPositioned for smooth moves) ─
-                Obx(
-                  () => Stack(
-                    children: [
-                      ..._buildPieces(controller.pieces, cellSize),
-                      // ── Battle clash effect ─────────────────────────
-                      if (controller.battleEffectPosition.value != null)
-                        BattleEffectWidget(
-                          key: ValueKey(controller.battleEffectKey.value),
-                          position: controller.battleEffectPosition.value!,
-                          cellSize: cellSize,
-                        ),
-                    ],
+                // IgnorePointer lets taps pass through to _TapLayer below.
+                IgnorePointer(
+                  child: Obx(
+                    () => Stack(
+                      children: [
+                        ..._buildPieces(controller.pieces, cellSize),
+                        // ── Battle clash effect ─────────────────────────
+                        if (controller.battleEffectPosition.value != null)
+                          BattleEffectWidget(
+                            key: ValueKey(controller.battleEffectKey.value),
+                            position: controller.battleEffectPosition.value!,
+                            cellSize: cellSize,
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ],
