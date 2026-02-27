@@ -177,4 +177,3 @@ class _PieceWidgetState extends State<PieceWidget>
         : const Color(0xFF90CAF9);
   }
 }
-

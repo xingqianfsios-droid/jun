@@ -185,7 +185,3 @@ class _RulesContent extends StatelessWidget {
     );
   }
 }
-
-
-
-

@@ -106,7 +106,3 @@ extension PieceTypeExtension on PieceType {
     }
   }
 }
-
-
-
-

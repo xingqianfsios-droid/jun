@@ -15,7 +15,3 @@ class Position {
   @override
   String toString() => 'Position($row, $col)';
 }
-
-
-
-

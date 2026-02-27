@@ -9,7 +9,14 @@ import '../../engine/board_initializer.dart';
 import '../../engine/move_validator.dart';
 
 /// Phases of a game session.
-enum GamePhase { playing, flipAnimation, passTurn, battleAnimation, ended }
+enum GamePhase {
+  playing,
+  flipAnimation,
+  passTurn,
+  battleReveal, // Board-level battle animation (reveal → charge → impact)
+  battleAnimation, // Result overlay displayed
+  ended,
+}
 
 /// Central GetX controller that manages all game state.
 class GameController extends GetxController {
@@ -25,6 +32,8 @@ class GameController extends GetxController {
   final lastBattleAttacker = Rxn<Piece>();
   final lastBattleDefender = Rxn<Piece>();
   final lastBattleResult = RxnString();
+  final battleEffectPosition = Rxn<Position>(); // Clash effect location
+  final battleEffectKey = 0.obs; // Monotonic counter to force effect replay
 
   // ── Public API ─────────────────────────────────────────────────────────
 
@@ -39,6 +48,8 @@ class GameController extends GetxController {
     lastBattleAttacker.value = null;
     lastBattleDefender.value = null;
     lastBattleResult.value = null;
+    battleEffectPosition.value = null;
+    battleEffectKey.value = 0;
   }
 
   /// Called when the user taps a board cell at [pos].
@@ -136,45 +147,81 @@ class GameController extends GetxController {
   void _executeAttack(Piece attacker, Piece defender) {
     final outcome = BattleEngine.resolve(attacker, defender);
     final targetPos = defender.position;
+    final attackerId = attacker.id;
+    final defenderId = defender.id;
 
-    // Reveal both and apply battle result.
+    // Pre-compute overlay display data.
     final revealedAttacker = attacker.copyWith(isRevealed: true);
     final revealedDefender = defender.copyWith(isRevealed: true);
-
-    late final Piece finalAttacker;
-    late final Piece finalDefender;
-
-    switch (outcome) {
-      case BattleOutcome.attackerWins:
-        finalAttacker =
-            revealedAttacker.copyWith(position: targetPos);
-        finalDefender = revealedDefender.copyWith(isAlive: false);
-      case BattleOutcome.defenderWins:
-        finalAttacker = revealedAttacker.copyWith(isAlive: false);
-        finalDefender = revealedDefender;
-      case BattleOutcome.bothDie:
-        finalAttacker = revealedAttacker.copyWith(isAlive: false);
-        finalDefender = revealedDefender.copyWith(isAlive: false);
-    }
-
-    _updatePiece(attacker, finalAttacker);
-    _updatePiece(defender, finalDefender);
-
-    lastBattleAttacker.value = finalAttacker;
-    lastBattleDefender.value = finalDefender;
+    lastBattleAttacker.value = revealedAttacker;
+    lastBattleDefender.value = revealedDefender;
     lastBattleResult.value =
-        BattleEngine.describe(outcome, finalAttacker, finalDefender);
+        BattleEngine.describe(outcome, revealedAttacker, revealedDefender);
 
     _clearSelection();
-    _checkFlagWin();
+    battleEffectPosition.value = null;
+    phase.value = GamePhase.battleReveal;
 
-    if (phase.value == GamePhase.ended) return;
+    // ── Phase 1 (0ms): Reveal both pieces → flip animation plays ────
+    _updatePieceById(attackerId, (p) => p.copyWith(isRevealed: true));
+    _updatePieceById(defenderId, (p) => p.copyWith(isRevealed: true));
 
-    phase.value = GamePhase.battleAnimation;
-    Future.delayed(const Duration(seconds: 2), () {
+    // ── Phase 2 (650ms): Attacker charges toward defender ───────────
+    Future.delayed(const Duration(milliseconds: 650), () {
+      if (phase.value != GamePhase.battleReveal) return;
+      _updatePieceById(attackerId, (p) => p.copyWith(position: targetPos));
+    });
+
+    // ── Phase 3 (950ms): Impact effect + apply battle outcome ───────
+    Future.delayed(const Duration(milliseconds: 950), () {
+      if (phase.value != GamePhase.battleReveal) return;
+      battleEffectPosition.value = targetPos;
+      battleEffectKey.value++;
+
+      switch (outcome) {
+        case BattleOutcome.attackerWins:
+          _updatePieceById(
+            defenderId,
+            (p) => p.copyWith(isAlive: false),
+          );
+        case BattleOutcome.defenderWins:
+          _updatePieceById(
+            attackerId,
+            (p) => p.copyWith(isAlive: false),
+          );
+        case BattleOutcome.bothDie:
+          _updatePieceById(
+            attackerId,
+            (p) => p.copyWith(isAlive: false),
+          );
+          _updatePieceById(
+            defenderId,
+            (p) => p.copyWith(isAlive: false),
+          );
+      }
+
+      _checkFlagWin();
+      if (phase.value == GamePhase.ended) return;
+
+      // Switch to overlay phase.
+      phase.value = GamePhase.battleAnimation;
+    });
+
+    // ── Phase 4 (2800ms): Dismiss overlay, next turn ────────────────
+    Future.delayed(const Duration(milliseconds: 2800), () {
+      if (phase.value == GamePhase.ended) return;
       if (phase.value != GamePhase.battleAnimation) return;
+      battleEffectPosition.value = null;
       _nextTurn();
     });
+  }
+
+  /// Finds a piece by [id] and applies [transform] to produce the new copy.
+  void _updatePieceById(String id, Piece Function(Piece) transform) {
+    final index = pieces.indexWhere((p) => p.id == id);
+    if (index >= 0) {
+      pieces[index] = transform(pieces[index]);
+    }
   }
 
   void _nextTurn() {
@@ -205,8 +252,7 @@ class GameController extends GetxController {
     final camp = currentTurn.value;
 
     // If this camp still has unrevealed pieces, they can flip one.
-    final hasUnrevealed =
-        pieces.any((p) => p.isAlive && !p.isRevealed);
+    final hasUnrevealed = pieces.any((p) => p.isAlive && !p.isRevealed);
     if (hasUnrevealed) return;
 
     // All pieces revealed: check if this camp has any movable piece.
@@ -235,7 +281,6 @@ class GameController extends GetxController {
       pieces.where((p) => p.camp == camp && p.isAlive).length;
 
   /// Piece counts by type for a camp (for sidebar stats).
-  int aliveCountByType(Camp camp, PieceType type) => pieces
-      .where((p) => p.camp == camp && p.type == type && p.isAlive)
-      .length;
+  int aliveCountByType(Camp camp, PieceType type) =>
+      pieces.where((p) => p.camp == camp && p.type == type && p.isAlive).length;
 }

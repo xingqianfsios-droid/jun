@@ -44,4 +44,3 @@ class _PieceSpec {
   final PieceType type;
   final int index;
 }
-

@@ -47,8 +47,7 @@ class GameScreen extends StatelessWidget {
         if (phase == GamePhase.battleAnimation)
           BattleResultOverlay(controller: controller),
 
-        if (phase == GamePhase.ended)
-          GameEndOverlay(controller: controller),
+        if (phase == GamePhase.ended) GameEndOverlay(controller: controller),
       ],
     );
   }
@@ -70,7 +69,8 @@ class _TopBar extends StatelessWidget {
         children: [
           ScaleButton(
             onTap: () => _confirmBack(context),
-            child: const Icon(Icons.arrow_back_ios, color: Colors.white70, size: 20),
+            child: const Icon(Icons.arrow_back_ios,
+                color: Colors.white70, size: 20),
           ),
           const Spacer(),
           _TurnBadge(controller: controller),
@@ -115,8 +115,7 @@ class _TopBar extends StatelessWidget {
       builder: (_) => AlertDialog(
         backgroundColor: const Color(0xFF2A1500),
         title: const Text('重新开始', style: TextStyle(color: Colors.white)),
-        content: const Text('确定重置棋盘？',
-            style: TextStyle(color: Colors.white70)),
+        content: const Text('确定重置棋盘？', style: TextStyle(color: Colors.white70)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -233,7 +232,3 @@ class _CampCounter extends StatelessWidget {
     );
   }
 }
-
-
-
-

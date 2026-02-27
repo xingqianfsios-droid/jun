@@ -6,6 +6,7 @@ import '../../../../core/widgets/scale_button.dart';
 import '../../domain/entities/piece.dart';
 import '../../domain/entities/position.dart';
 import '../controllers/game_controller.dart';
+import 'battle_effect_widget.dart';
 import 'board_painter.dart';
 import 'piece_widget.dart';
 
@@ -37,7 +38,8 @@ class BoardWidget extends StatelessWidget {
                   () => CustomPaint(
                     painter: BoardPainter(
                       cellSize: cellSize,
-                      selectedPosition: controller.selectedPiece.value?.position,
+                      selectedPosition:
+                          controller.selectedPiece.value?.position,
                       validMovePositions: controller.validMoves.toList(),
                     ),
                     child: const SizedBox.expand(),
@@ -50,10 +52,16 @@ class BoardWidget extends StatelessWidget {
                 // ── Pieces layer (AnimatedPositioned for smooth moves) ─
                 Obx(
                   () => Stack(
-                    children: _buildPieces(
-                      controller.pieces,
-                      cellSize,
-                    ),
+                    children: [
+                      ..._buildPieces(controller.pieces, cellSize),
+                      // ── Battle clash effect ─────────────────────────
+                      if (controller.battleEffectPosition.value != null)
+                        BattleEffectWidget(
+                          key: ValueKey(controller.battleEffectKey.value),
+                          position: controller.battleEffectPosition.value!,
+                          cellSize: cellSize,
+                        ),
+                    ],
                   ),
                 ),
               ],
@@ -136,4 +144,3 @@ class _TapCell extends StatelessWidget {
     );
   }
 }
-

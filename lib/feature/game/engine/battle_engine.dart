@@ -11,8 +11,7 @@ class BattleEngine {
   /// Returns the battle outcome when [attacker] challenges [defender].
   static BattleOutcome resolve(Piece attacker, Piece defender) {
     // Bomb always causes mutual annihilation – regardless of the other piece.
-    if (attacker.type == PieceType.bomb ||
-        defender.type == PieceType.bomb) {
+    if (attacker.type == PieceType.bomb || defender.type == PieceType.bomb) {
       return BattleOutcome.bothDie;
     }
 
@@ -55,7 +54,3 @@ class BattleEngine {
     }
   }
 }
-
-
-
-

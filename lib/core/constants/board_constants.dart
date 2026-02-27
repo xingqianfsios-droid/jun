@@ -95,22 +95,22 @@ class BoardConstants {
 
   /// All valid placement positions for the Blue side (rows 0–5, excluding camps).
   static List<Position> get blueValidPositions => [
-    for (int row = 0; row <= 5; row++)
-      for (int col = 0; col < cols; col++)
-        if (!isCamp(Position(row, col))) Position(row, col),
-  ];
+        for (int row = 0; row <= 5; row++)
+          for (int col = 0; col < cols; col++)
+            if (!isCamp(Position(row, col))) Position(row, col),
+      ];
 
   /// All valid placement positions for the Red side (rows 6–11, excluding camps).
   static List<Position> get redValidPositions => [
-    for (int row = 6; row <= 11; row++)
-      for (int col = 0; col < cols; col++)
-        if (!isCamp(Position(row, col))) Position(row, col),
-  ];
+        for (int row = 6; row <= 11; row++)
+          for (int col = 0; col < cols; col++)
+            if (!isCamp(Position(row, col))) Position(row, col),
+      ];
 
   /// All 50 valid placement positions across the entire board (excluding camps).
   static List<Position> get allValidPositions => [
-    for (int row = 0; row < rows; row++)
-      for (int col = 0; col < cols; col++)
-        if (!isCamp(Position(row, col))) Position(row, col),
-  ];
+        for (int row = 0; row < rows; row++)
+          for (int col = 0; col < cols; col++)
+            if (!isCamp(Position(row, col))) Position(row, col),
+      ];
 }

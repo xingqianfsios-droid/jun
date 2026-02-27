@@ -272,11 +272,11 @@ class BoardPainter extends CustomPainter {
   }
 
   Rect _cellRect(Position pos) => Rect.fromLTWH(
-    pos.col * cellSize,
-    pos.row * cellSize,
-    cellSize,
-    cellSize,
-  );
+        pos.col * cellSize,
+        pos.row * cellSize,
+        cellSize,
+        cellSize,
+      );
 
   @override
   bool shouldRepaint(BoardPainter old) =>
@@ -293,4 +293,3 @@ class BoardPainter extends CustomPainter {
     return true;
   }
 }
-
