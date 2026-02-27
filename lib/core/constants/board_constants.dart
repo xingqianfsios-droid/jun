@@ -4,31 +4,12 @@ import '../../feature/game/domain/entities/position.dart';
 ///
 /// Column indices: 0–4 (left to right).
 /// Row indices:    0–11 (top = Blue side, bottom = Red side).
+/// River is a visual separator between rows 5 and 6 (no cells occupied).
 class BoardConstants {
   BoardConstants._();
 
   static const int rows = 12;
   static const int cols = 5;
-
-  // ── Impassable mountain cells between rows 5 and 6 ─────────────────────
-  // Note: Uses regular `final` Sets because Dart forbids const Sets when
-  // the element type overrides == / hashCode.
-  static final Set<Position> mountainCells = {
-    const Position(5, 0),
-    const Position(5, 2),
-    const Position(5, 4),
-    const Position(6, 0),
-    const Position(6, 2),
-    const Position(6, 4),
-  };
-
-  // ── Bridges (passable across the river) ────────────────────────────────
-  static final Set<Position> bridgeCells = {
-    const Position(5, 1),
-    const Position(5, 3),
-    const Position(6, 1),
-    const Position(6, 3),
-  };
 
   // ── Camp cells (行营 – a piece here cannot be attacked) ────────────────
   static final Set<Position> campCells = {
@@ -65,25 +46,35 @@ class BoardConstants {
     const Position(1, 2),
     const Position(1, 3),
     const Position(1, 4),
+    // Row 5 horizontal
+    const Position(5, 0),
+    const Position(5, 1),
+    const Position(5, 2),
+    const Position(5, 3),
+    const Position(5, 4),
+    // Row 6 horizontal
+    const Position(6, 0),
+    const Position(6, 1),
+    const Position(6, 2),
+    const Position(6, 3),
+    const Position(6, 4),
     // Row 10 horizontal
     const Position(10, 0),
     const Position(10, 1),
     const Position(10, 2),
     const Position(10, 3),
     const Position(10, 4),
-    // Col 0 top vertical
+    // Col 0 vertical (rows 2–4, 7–9; rows 1,5,6,10 already in horizontal)
     const Position(2, 0),
     const Position(3, 0),
     const Position(4, 0),
-    // Col 4 top vertical
-    const Position(2, 4),
-    const Position(3, 4),
-    const Position(4, 4),
-    // Col 0 bottom vertical
     const Position(7, 0),
     const Position(8, 0),
     const Position(9, 0),
-    // Col 4 bottom vertical
+    // Col 4 vertical (rows 2–4, 7–9; rows 1,5,6,10 already in horizontal)
+    const Position(2, 4),
+    const Position(3, 4),
+    const Position(4, 4),
     const Position(7, 4),
     const Position(8, 4),
     const Position(9, 4),
@@ -91,10 +82,9 @@ class BoardConstants {
 
   // ── Helpers ─────────────────────────────────────────────────────────────
 
-  /// Returns true when [row]/[col] is within bounds and not a mountain cell.
+  /// Returns true when [row]/[col] is within the board bounds.
   static bool isValidPosition(int row, int col) {
-    if (row < 0 || row >= rows || col < 0 || col >= cols) return false;
-    return !mountainCells.contains(Position(row, col));
+    return row >= 0 && row < rows && col >= 0 && col < cols;
   }
 
   static bool isCamp(Position pos) => campCells.contains(pos);
@@ -102,19 +92,18 @@ class BoardConstants {
   static bool isRedHq(Position pos) => redHqCells.contains(pos);
   static bool isHq(Position pos) => isBlueHq(pos) || isRedHq(pos);
   static bool isRailway(Position pos) => railwayCells.contains(pos);
-  static bool isMountain(Position pos) => mountainCells.contains(pos);
 
-  /// All valid placement positions for the Blue side (rows 0–5).
+  /// All valid placement positions for the Blue side (rows 0–5, excluding camps).
   static List<Position> get blueValidPositions => [
     for (int row = 0; row <= 5; row++)
       for (int col = 0; col < cols; col++)
-        if (isValidPosition(row, col)) Position(row, col),
+        if (!isCamp(Position(row, col))) Position(row, col),
   ];
 
-  /// All valid placement positions for the Red side (rows 6–11).
+  /// All valid placement positions for the Red side (rows 6–11, excluding camps).
   static List<Position> get redValidPositions => [
     for (int row = 6; row <= 11; row++)
       for (int col = 0; col < cols; col++)
-        if (isValidPosition(row, col)) Position(row, col),
+        if (!isCamp(Position(row, col))) Position(row, col),
   ];
 }

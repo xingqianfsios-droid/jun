@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import '../../../core/constants/board_constants.dart';
 import '../domain/entities/piece.dart';
 import '../domain/entities/position.dart';
@@ -29,7 +31,11 @@ class MoveValidator {
     _addOrthogonalMoves(piece, occupied, moves);
 
     if (BoardConstants.isRailway(piece.position)) {
-      _addRailwayMoves(piece, occupied, moves);
+      if (piece.type == PieceType.engineer) {
+        _addEngineerRailwayMoves(piece, occupied, moves);
+      } else {
+        _addStraightRailwayMoves(piece, occupied, moves);
+      }
     }
 
     return moves.toList();
@@ -54,17 +60,14 @@ class MoveValidator {
         moves.add(target);
       } else if (occupant.camp != piece.camp &&
           !BoardConstants.isCamp(target)) {
-        // Can only attack when the target cell is NOT a camp.
         moves.add(target);
       }
     }
   }
 
-  // ── Railway sliding movement ─────────────────────────────────────────
-  // A piece may slide any number of cells along a straight railway line,
-  // stopping before it leaves the railway or encounters a blocking piece.
+  // ── Straight railway sliding (non-engineer pieces) ─────────────────
 
-  static void _addRailwayMoves(
+  static void _addStraightRailwayMoves(
     Piece piece,
     Map<Position, Piece> occupied,
     Set<Position> moves,
@@ -85,12 +88,52 @@ class MoveValidator {
         } else if (occupant.camp != piece.camp &&
             !BoardConstants.isCamp(current)) {
           moves.add(current);
-          break; // Piece blocks further sliding.
+          break;
         } else {
-          break; // Own piece or protected camp – blocked.
+          break;
         }
       }
     }
   }
-}
 
+  // ── Engineer BFS railway movement (can turn corners) ───────────────
+
+  static void _addEngineerRailwayMoves(
+    Piece piece,
+    Map<Position, Piece> occupied,
+    Set<Position> moves,
+  ) {
+    final visited = <Position>{piece.position};
+    final queue = Queue<Position>();
+    queue.add(piece.position);
+
+    while (queue.isNotEmpty) {
+      final current = queue.removeFirst();
+
+      for (final dir in _directions) {
+        final next = Position(
+          current.row + dir.row,
+          current.col + dir.col,
+        );
+
+        if (!BoardConstants.isValidPosition(next.row, next.col)) continue;
+        if (!BoardConstants.isRailway(next)) continue;
+        if (visited.contains(next)) continue;
+
+        visited.add(next);
+
+        final occupant = occupied[next];
+        if (occupant == null) {
+          // Empty railway cell — can pass through and continue.
+          moves.add(next);
+          queue.add(next);
+        } else if (occupant.camp != piece.camp &&
+            !BoardConstants.isCamp(next)) {
+          // Enemy piece not in camp — can attack but stop here.
+          moves.add(next);
+        }
+        // Own piece or protected camp — blocked, don't continue.
+      }
+    }
+  }
+}

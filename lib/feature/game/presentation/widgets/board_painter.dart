@@ -1,10 +1,11 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/board_constants.dart';
 import '../../domain/entities/position.dart';
 
 /// CustomPainter that draws the board background:
-/// wood texture, river, railways, camps, headquarters and highlights.
+/// wood texture, decorative river, railways, camps, headquarters and highlights.
 class BoardPainter extends CustomPainter {
   const BoardPainter({
     required this.cellSize,
@@ -48,75 +49,63 @@ class BoardPainter extends CustomPainter {
     }
   }
 
-  // ── River / mountain zone (rows 5–6) ──────────────────────────────────
+  // ── Decorative river between rows 5 and 6 ──────────────────────────────
 
   void _drawRiver(Canvas canvas, Size size) {
-    final riverTop = cellSize * 5;
-    final riverHeight = cellSize * 2;
+    final riverY = cellSize * 6; // boundary between row 5 and row 6
+    final bandHeight = cellSize * 0.3;
 
-    // Blue river base.
+    // Light blue band
     canvas.drawRect(
-      Rect.fromLTWH(0, riverTop, size.width, riverHeight),
-      Paint()..color = const Color(0xFF1565C0).withAlpha(180),
+      Rect.fromLTWH(0, riverY - bandHeight / 2, size.width, bandHeight),
+      Paint()..color = const Color(0xFF1565C0).withAlpha(60),
     );
 
-    // Mountain cells (dark brown overlay).
-    final mountainPaint = Paint()..color = const Color(0xFF4E342E);
-    for (final pos in BoardConstants.mountainCells) {
-      canvas.drawRect(
-        Rect.fromLTWH(
-          pos.col * cellSize,
-          pos.row * cellSize,
-          cellSize,
-          cellSize,
+    // Wavy line
+    final wavePaint = Paint()
+      ..color = const Color(0xFF1565C0).withAlpha(140)
+      ..strokeWidth = 2.0
+      ..style = PaintingStyle.stroke;
+
+    final path = Path();
+    path.moveTo(0, riverY);
+    for (double x = 0; x <= size.width; x += 4) {
+      path.lineTo(x, riverY + math.sin(x / 12) * 3);
+    }
+    canvas.drawPath(path, wavePaint);
+
+    // "楚河 汉界" text
+    final textPainter = TextPainter(
+      text: TextSpan(
+        text: '楚  河          汉  界',
+        style: TextStyle(
+          color: const Color(0xFF1565C0).withAlpha(120),
+          fontSize: cellSize * 0.22,
+          fontWeight: FontWeight.bold,
+          letterSpacing: 2,
         ),
-        mountainPaint,
-      );
-      _drawMountainSymbol(canvas, pos);
-    }
-
-    // Bridge planks at passable cells.
-    final bridgePaint = Paint()
-      ..color = const Color(0xFF8D6E63)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5;
-    for (final pos in BoardConstants.bridgeCells) {
-      final l = pos.col * cellSize + 4;
-      final t = pos.row * cellSize + 4;
-      final r = l + cellSize - 8;
-      final b = t + cellSize - 8;
-      canvas.drawRect(Rect.fromLTRB(l, t, r, b), bridgePaint);
-      // Horizontal planks.
-      for (int k = 1; k <= 3; k++) {
-        final y = t + (b - t) * k / 4;
-        canvas.drawLine(Offset(l, y), Offset(r, y), bridgePaint);
-      }
-    }
+      ),
+      textDirection: TextDirection.ltr,
+    );
+    textPainter.layout();
+    textPainter.paint(
+      canvas,
+      Offset(
+        (size.width - textPainter.width) / 2,
+        riverY - textPainter.height / 2,
+      ),
+    );
   }
 
-  void _drawMountainSymbol(Canvas canvas, Position pos) {
-    final cx = pos.col * cellSize + cellSize / 2;
-    final cy = pos.row * cellSize + cellSize / 2;
-    final r = cellSize * 0.22;
-    final paint = Paint()..color = const Color(0xFF6D4C41);
-    final path = Path()
-      ..moveTo(cx, cy - r)
-      ..lineTo(cx + r, cy + r * 0.6)
-      ..lineTo(cx - r, cy + r * 0.6)
-      ..close();
-    canvas.drawPath(path, paint);
-  }
-
-  // ── Grid lines ─────────────────────────────────────────────────────────
+  // ── Grid lines (公路线 1.5dp) ─────────────────────────────────────────
 
   void _drawGridLines(Canvas canvas, Size size) {
     final linePaint = Paint()
-      ..color = const Color(0xFF5D4037).withAlpha(120)
-      ..strokeWidth = 0.7;
+      ..color = const Color(0xFF5D4037).withAlpha(150)
+      ..strokeWidth = 1.5;
 
-    // Horizontal lines – skip rows inside the river zone (5–6).
+    // Horizontal lines
     for (int row = 0; row <= BoardConstants.rows; row++) {
-      if (row == 5 || row == 6 || row == 7) continue;
       canvas.drawLine(
         Offset(0, row * cellSize),
         Offset(size.width, row * cellSize),
@@ -124,76 +113,81 @@ class BoardPainter extends CustomPainter {
       );
     }
 
-    // Vertical lines – split at river.
+    // Vertical lines
     for (int col = 0; col <= BoardConstants.cols; col++) {
       canvas.drawLine(
         Offset(col * cellSize, 0),
-        Offset(col * cellSize, cellSize * 5),
-        linePaint,
-      );
-      canvas.drawLine(
-        Offset(col * cellSize, cellSize * 7),
         Offset(col * cellSize, size.height),
         linePaint,
       );
     }
   }
 
-  // ── Railways ───────────────────────────────────────────────────────────
+  // ── Railways (铁路: 4.0dp black base + white dashed overlay) ──────────
 
   void _drawRailways(Canvas canvas) {
-    final trackPaint = Paint()
-      ..color = const Color(0xFFFFD700)
-      ..strokeWidth = 3.5;
+    final blackBase = Paint()
+      ..color = Colors.black
+      ..strokeWidth = 4.0
+      ..strokeCap = StrokeCap.butt;
 
-    // Horizontal railways.
-    _drawHorizRailway(canvas, 1, trackPaint);
-    _drawHorizRailway(canvas, 10, trackPaint);
+    final whiteDash = Paint()
+      ..color = Colors.white
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.butt;
 
-    // Vertical railways (two segments per side, split at river).
-    _drawVertRailway(canvas, 0, 1, 4, trackPaint);
-    _drawVertRailway(canvas, 0, 7, 10, trackPaint);
-    _drawVertRailway(canvas, 4, 1, 4, trackPaint);
-    _drawVertRailway(canvas, 4, 7, 10, trackPaint);
-  }
+    // Horizontal railways: rows 1, 5, 6, 10
+    for (final row in [1, 5, 6, 10]) {
+      _drawHorizRailway(canvas, row, blackBase, whiteDash);
+    }
 
-  void _drawHorizRailway(Canvas canvas, int row, Paint paint) {
-    final y = (row + 0.5) * cellSize;
-    canvas.drawLine(Offset(0, y), Offset(cellSize * 5, y), paint);
-    _drawRailTies(canvas, row, true, paint);
-  }
-
-  void _drawVertRailway(
-    Canvas canvas,
-    int col,
-    int startRow,
-    int endRow,
-    Paint paint,
-  ) {
-    final x = (col + 0.5) * cellSize;
-    canvas.drawLine(
-      Offset(x, startRow * cellSize),
-      Offset(x, (endRow + 1) * cellSize),
-      paint,
-    );
-    _drawRailTies(canvas, col, false, paint);
-  }
-
-  void _drawRailTies(Canvas canvas, int idx, bool horizontal, Paint paint) {
-    final tiePaint = Paint()
-      ..color = const Color(0xFFB8860B)
-      ..strokeWidth = 2.0;
-    if (horizontal) {
-      // Ties along a horizontal railway row.
-      for (int col = 0; col < 5; col++) {
-        final x = (col + 0.5) * cellSize;
-        final y = (idx + 0.5) * cellSize;
-        canvas.drawLine(Offset(x, y - 5), Offset(x, y + 5), tiePaint);
-      }
+    // Vertical railways: cols 0 and 4, rows 1–10 continuous
+    for (final col in [0, 4]) {
+      _drawVertRailway(canvas, col, 1, 10, blackBase, whiteDash);
     }
   }
 
-  // ── Camps ──────────────────────────────────────────────────────────────
+  void _drawHorizRailway(
+      Canvas canvas, int row, Paint basePaint, Paint dashPaint) {
+    final y = (row + 0.5) * cellSize;
+    final startX = 0.5 * cellSize;
+    final endX = (BoardConstants.cols - 0.5) * cellSize;
+
+    // Black base line
+    canvas.drawLine(Offset(startX, y), Offset(endX, y), basePaint);
+
+    // White dashes
+    const dashLen = 6.0;
+    const gapLen = 4.0;
+    double x = startX;
+    while (x < endX) {
+      final end = (x + dashLen).clamp(startX, endX);
+      canvas.drawLine(Offset(x, y), Offset(end, y), dashPaint);
+      x += dashLen + gapLen;
+    }
+  }
+
+  void _drawVertRailway(Canvas canvas, int col, int startRow, int endRow,
+      Paint basePaint, Paint dashPaint) {
+    final x = (col + 0.5) * cellSize;
+    final startY = (startRow + 0.5) * cellSize;
+    final endY = (endRow + 0.5) * cellSize;
+
+    // Black base line
+    canvas.drawLine(Offset(x, startY), Offset(x, endY), basePaint);
+
+    // White dashes
+    const dashLen = 6.0;
+    const gapLen = 4.0;
+    double y = startY;
+    while (y < endY) {
+      final end = (y + dashLen).clamp(startY, endY);
+      canvas.drawLine(Offset(x, y), Offset(x, end), dashPaint);
+      y += dashLen + gapLen;
+    }
+  }
+
+  // ── Camps (行营: green circle) ────────────────────────────────────────
 
   void _drawCamps(Canvas canvas) {
     final campPaint = Paint()
@@ -209,7 +203,7 @@ class BoardPainter extends CustomPainter {
     }
   }
 
-  // ── Headquarters ───────────────────────────────────────────────────────
+  // ── Headquarters (大本营: shield outline) ─────────────────────────────
 
   void _drawHeadquarters(Canvas canvas) {
     _drawHqSet(canvas, BoardConstants.blueHqCells, const Color(0xFF1565C0));
@@ -256,7 +250,6 @@ class BoardPainter extends CustomPainter {
         _cellRect(selectedPosition!),
         Paint()..color = const Color(0xFFFFFF00).withAlpha(80),
       );
-      // Pulsing border
       canvas.drawRect(
         _cellRect(selectedPosition!),
         Paint()
@@ -289,8 +282,15 @@ class BoardPainter extends CustomPainter {
   bool shouldRepaint(BoardPainter old) =>
       old.cellSize != cellSize ||
       old.selectedPosition != selectedPosition ||
-      old.validMovePositions != validMovePositions;
+      !_listEquals(old.validMovePositions, validMovePositions);
+
+  static bool _listEquals(List<Position> a, List<Position> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
 }
-
-
 

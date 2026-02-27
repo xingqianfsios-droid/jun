@@ -1,0 +1,62 @@
+{
+  "projectType": "flutter",
+  "flutterVersion": ">=3.0.0",
+  "stateManagement": "riverpod",
+  "architecture": "clean",
+
+  "analyze": {
+    "fatalInfos": false,
+    "fatalWarnings": false,
+    "excludePaths": [
+      "lib/generated/",
+      "lib/**/*.g.dart",
+      "lib/**/*.freezed.dart",
+      "lib/**/*.gr.dart"
+    ]
+  },
+
+  "test": {
+    "coverage": true,
+    "coverageThreshold": 80,
+    "excludePatterns": [
+      "**/*.g.dart",
+      "**/*.freezed.dart",
+      "**/*.gr.dart",
+      "**/*.mocks.dart",
+      "lib/main.dart",
+      "lib/injection.dart"
+    ],
+    "testDirs": [
+      "test/",
+      "integration_test/"
+    ]
+  },
+
+  "build": {
+    "platforms": ["android"],
+    "flavor": null,
+    "target": "lib/main.dart",
+    "buildArgs": ["--debug", "--target-platform", "android-arm64"]
+  },
+
+  "codeGen": {
+    "enabled": true,
+    "command": "flutter pub run build_runner build --delete-conflicting-outputs",
+    "watchPatterns": ["**/*.dart"]
+  },
+
+  "format": {
+    "lineLength": 80,
+    "autoFix": true
+  },
+
+  "maxRetry": 5,
+  "autoFixAnalyze": true,
+  "autoFormat": true,
+  "commitOnSuccess": true,
+
+  "commitTemplate": {
+    "format": "conventional",
+    "scopes": ["auth", "home", "profile", "cart", "payment", "core", "shared"]
+  }
+}

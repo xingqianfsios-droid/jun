@@ -3,8 +3,12 @@ import '../enums/piece_type.dart';
 import 'position.dart';
 
 /// A single chess piece on the board.
+///
+/// Fields are final; use [copyWith] to create modified copies.
+/// This ensures widget trees see distinct old/new instances,
+/// enabling proper animation detection in didUpdateWidget.
 class Piece {
-  Piece({
+  const Piece({
     required this.id,
     required this.camp,
     required this.type,
@@ -16,12 +20,23 @@ class Piece {
   final String id;
   final Camp camp;
   final PieceType type;
+  final Position position;
+  final bool isRevealed;
+  final bool isAlive;
 
-  /// Mutable game state – updated by the engine during play.
-  Position position;
-  bool isRevealed;
-  bool isAlive;
+  Piece copyWith({
+    Position? position,
+    bool? isRevealed,
+    bool? isAlive,
+  }) {
+    return Piece(
+      id: id,
+      camp: camp,
+      type: type,
+      position: position ?? this.position,
+      isRevealed: isRevealed ?? this.isRevealed,
+      isAlive: isAlive ?? this.isAlive,
+    );
+  }
 }
-
-
 

@@ -10,6 +10,7 @@ class BoardInitializer {
 
   /// Returns all 50 pieces (25 per side) with random starting positions.
   /// The flag is always placed in one of the two headquarters cells.
+  /// Camp cells (行营) are left empty at the start.
   static List<Piece> createInitialPieces() {
     return [
       ..._createSidePieces(Camp.blue),
@@ -23,6 +24,7 @@ class BoardInitializer {
             : BoardConstants.redHqCells.toList())
       ..shuffle();
 
+    // Valid positions already exclude camp cells.
     final allPositions = (camp == Camp.blue
             ? BoardConstants.blueValidPositions
             : BoardConstants.redValidPositions)
@@ -49,8 +51,12 @@ class BoardInitializer {
 
     // Place the flag.
     pieces.add(
-      Piece(id: '${camp.name}_flag', camp: camp, type: PieceType.flag,
-          position: flagPos),
+      Piece(
+        id: '${camp.name}_flag',
+        camp: camp,
+        type: PieceType.flag,
+        position: flagPos,
+      ),
     );
 
     // Place the rest.
@@ -68,6 +74,4 @@ class BoardInitializer {
     return pieces;
   }
 }
-
-
 

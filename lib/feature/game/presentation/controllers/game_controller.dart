@@ -9,7 +9,7 @@ import '../../engine/board_initializer.dart';
 import '../../engine/move_validator.dart';
 
 /// Phases of a game session.
-enum GamePhase { playing, passTurn, battleAnimation, ended }
+enum GamePhase { playing, flipAnimation, passTurn, battleAnimation, ended }
 
 /// Central GetX controller that manages all game state.
 class GameController extends GetxController {
@@ -48,11 +48,20 @@ class GameController extends GetxController {
     final tapped = _pieceAt(pos);
     final selected = selectedPiece.value;
 
+    // ── Flip: tap any unrevealed piece → flip it (costs a turn) ─────
+    // Both camps' pieces can be flipped by either player (暗棋 variant rule).
+    if (tapped != null && !tapped.isRevealed) {
+      _executeFlip(tapped);
+      return;
+    }
+
+    // ── No piece selected yet ───────────────────────────────────────
     if (selected == null) {
       _trySelect(tapped);
       return;
     }
 
+    // ── A piece is selected; tap a valid move target ────────────────
     if (validMoves.contains(pos)) {
       if (tapped == null) {
         _executeMove(selected, pos);
@@ -62,8 +71,10 @@ class GameController extends GetxController {
       return;
     }
 
-    // Tap on another own piece → switch selection.
-    if (tapped != null && tapped.camp == currentTurn.value) {
+    // Tap on another own revealed piece → switch selection.
+    if (tapped != null &&
+        tapped.camp == currentTurn.value &&
+        tapped.isRevealed) {
       _trySelect(tapped);
     } else {
       _clearSelection();
@@ -79,9 +90,30 @@ class GameController extends GetxController {
 
   // ── Private helpers ────────────────────────────────────────────────────
 
+  /// Replaces a piece in the list with an updated copy.
+  void _updatePiece(Piece old, Piece updated) {
+    final index = pieces.indexOf(old);
+    if (index >= 0) {
+      pieces[index] = updated;
+    }
+  }
+
+  void _executeFlip(Piece piece) {
+    _updatePiece(piece, piece.copyWith(isRevealed: true));
+    _clearSelection();
+
+    // Brief delay for flip animation before switching turns.
+    phase.value = GamePhase.flipAnimation;
+    Future.delayed(const Duration(milliseconds: 600), () {
+      if (phase.value != GamePhase.flipAnimation) return;
+      _nextTurn();
+    });
+  }
+
   void _trySelect(Piece? piece) {
     if (piece == null ||
         piece.camp != currentTurn.value ||
+        !piece.isRevealed ||
         !piece.type.canMove) {
       _clearSelection();
       return;
@@ -96,36 +128,43 @@ class GameController extends GetxController {
   }
 
   void _executeMove(Piece piece, Position target) {
-    piece.position = target;
-    pieces.refresh();
+    _updatePiece(piece, piece.copyWith(position: target));
     _clearSelection();
     _nextTurn();
   }
 
   void _executeAttack(Piece attacker, Piece defender) {
-    // Reveal both pieces permanently.
-    attacker.isRevealed = true;
-    defender.isRevealed = true;
-
     final outcome = BattleEngine.resolve(attacker, defender);
     final targetPos = defender.position;
 
+    // Reveal both and apply battle result.
+    final revealedAttacker = attacker.copyWith(isRevealed: true);
+    final revealedDefender = defender.copyWith(isRevealed: true);
+
+    late final Piece finalAttacker;
+    late final Piece finalDefender;
+
     switch (outcome) {
       case BattleOutcome.attackerWins:
-        defender.isAlive = false;
-        attacker.position = targetPos;
+        finalAttacker =
+            revealedAttacker.copyWith(position: targetPos);
+        finalDefender = revealedDefender.copyWith(isAlive: false);
       case BattleOutcome.defenderWins:
-        attacker.isAlive = false;
+        finalAttacker = revealedAttacker.copyWith(isAlive: false);
+        finalDefender = revealedDefender;
       case BattleOutcome.bothDie:
-        attacker.isAlive = false;
-        defender.isAlive = false;
+        finalAttacker = revealedAttacker.copyWith(isAlive: false);
+        finalDefender = revealedDefender.copyWith(isAlive: false);
     }
 
-    lastBattleAttacker.value = attacker;
-    lastBattleDefender.value = defender;
-    lastBattleResult.value = BattleEngine.describe(outcome, attacker, defender);
+    _updatePiece(attacker, finalAttacker);
+    _updatePiece(defender, finalDefender);
 
-    pieces.refresh();
+    lastBattleAttacker.value = finalAttacker;
+    lastBattleDefender.value = finalDefender;
+    lastBattleResult.value =
+        BattleEngine.describe(outcome, finalAttacker, finalDefender);
+
     _clearSelection();
     _checkFlagWin();
 
@@ -164,6 +203,13 @@ class GameController extends GetxController {
 
   void _checkNoMoveWin() {
     final camp = currentTurn.value;
+
+    // If this camp still has unrevealed pieces, they can flip one.
+    final hasUnrevealed =
+        pieces.any((p) => p.isAlive && !p.isRevealed);
+    if (hasUnrevealed) return;
+
+    // All pieces revealed: check if this camp has any movable piece.
     final hasMove = pieces
         .where((p) => p.camp == camp && p.isAlive && p.type.canMove)
         .any((p) => MoveValidator.getValidMoves(p, pieces).isNotEmpty);
@@ -189,7 +235,7 @@ class GameController extends GetxController {
       pieces.where((p) => p.camp == camp && p.isAlive).length;
 
   /// Piece counts by type for a camp (for sidebar stats).
-  int aliveCountByType(Camp camp, PieceType type) =>
-      pieces.where((p) => p.camp == camp && p.type == type && p.isAlive).length;
+  int aliveCountByType(Camp camp, PieceType type) => pieces
+      .where((p) => p.camp == camp && p.type == type && p.isAlive)
+      .length;
 }
-

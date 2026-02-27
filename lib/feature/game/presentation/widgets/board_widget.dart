@@ -47,12 +47,11 @@ class BoardWidget extends StatelessWidget {
                 // ── Invisible tap layer (one ScaleButton per cell) ────
                 _TapLayer(controller: controller, cellSize: cellSize),
 
-                // ── Pieces layer ──────────────────────────────────────
+                // ── Pieces layer (AnimatedPositioned for smooth moves) ─
                 Obx(
                   () => Stack(
                     children: _buildPieces(
                       controller.pieces,
-                      controller.currentTurn.value,
                       cellSize,
                     ),
                   ),
@@ -67,20 +66,22 @@ class BoardWidget extends StatelessWidget {
 
   List<Widget> _buildPieces(
     List<Piece> pieces,
-    dynamic viewerCamp,
     double cellSize,
   ) {
     final padding = cellSize * 0.09;
     return [
       for (final p in pieces)
         if (p.isAlive)
-          Positioned(
+          AnimatedPositioned(
+            key: ValueKey(p.id),
             left: p.position.col * cellSize + padding,
             top: p.position.row * cellSize + padding,
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOutCubic,
             child: PieceWidget(
               piece: p,
               cellSize: cellSize,
-              isVisible: p.camp == viewerCamp || p.isRevealed,
+              isVisible: p.isRevealed,
             ),
           ),
     ];
@@ -129,13 +130,10 @@ class _TapCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isMountain = BoardConstants.isMountain(pos);
     return ScaleButton(
-      onTap: isMountain ? null : () => controller.onCellTapped(pos),
+      onTap: () => controller.onCellTapped(pos),
       child: SizedBox(width: size, height: size),
     );
   }
 }
-
-
 
