@@ -292,3 +292,5 @@ class BoardPainter extends CustomPainter {
       old.validMovePositions != validMovePositions;
 }
 
+
+

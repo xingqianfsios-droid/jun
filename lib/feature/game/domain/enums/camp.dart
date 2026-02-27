@@ -8,3 +8,5 @@ enum Camp {
   Camp get opponent => this == Camp.red ? Camp.blue : Camp.red;
 }
 
+
+
