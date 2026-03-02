@@ -19,6 +19,9 @@ class AiFlip extends AiAction {
   final Piece piece;
 }
 
+
+
+
 class AiMove extends AiAction {
   AiMove({required this.piece, required this.target});
   final Piece piece;
