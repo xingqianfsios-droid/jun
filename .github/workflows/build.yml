@@ -1,0 +1,174 @@
+# Flutter Build Workflow
+#
+# 触发方式：
+#   Push 自动触发 - 在 commit message 中添加标记：
+#     [build:apk]  → 构建 Android APK
+#     [build:ipa]  → 构建 iOS IPA
+#     [build:all]  → 同时构建 APK 和 IPA
+#
+#   手动触发 - 在 GitHub Actions 页面点击 "Run workflow" 选择平台
+#
+# 示例 commit message:
+#   feat: add new feature [build:apk]
+#   fix: resolve crash [build:all]
+
+name: Build Flutter App
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: '选择构建平台'
+        required: true
+        default: 'apk'
+        type: choice
+        options:
+          - apk
+          - ipa
+          - all
+
+jobs:
+  detect-build:
+    name: Detect Build Target
+    runs-on: ubuntu-latest
+    outputs:
+      build_apk: ${{ steps.check.outputs.build_apk }}
+      build_ipa: ${{ steps.check.outputs.build_ipa }}
+      should_build: ${{ steps.check.outputs.should_build }}
+    steps:
+      - name: Parse build markers
+        id: check
+        env:
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_PLATFORM: ${{ github.event.inputs.platform }}
+        run: |
+          BUILD_APK=false
+          BUILD_IPA=false
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            # 手动触发：读取输入参数
+            case "$INPUT_PLATFORM" in
+              apk) BUILD_APK=true ;;
+              ipa) BUILD_IPA=true ;;
+              all) BUILD_APK=true; BUILD_IPA=true ;;
+            esac
+          else
+            # Push 触发：解析 commit message 中的标记
+            if echo "$COMMIT_MSG" | grep -qiE '\[build:(apk|all)\]'; then
+              BUILD_APK=true
+            fi
+            if echo "$COMMIT_MSG" | grep -qiE '\[build:(ipa|all)\]'; then
+              BUILD_IPA=true
+            fi
+          fi
+
+          echo "build_apk=$BUILD_APK" >> "$GITHUB_OUTPUT"
+          echo "build_ipa=$BUILD_IPA" >> "$GITHUB_OUTPUT"
+
+          if [ "$BUILD_APK" = "true" ] || [ "$BUILD_IPA" = "true" ]; then
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          echo "Build APK: $BUILD_APK"
+          echo "Build IPA: $BUILD_IPA"
+
+  build-apk:
+    name: Build Android APK
+    needs: detect-build
+    if: needs.detect-build.outputs.build_apk == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.x'
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build APK
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dark-flag-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
+
+  build-ipa:
+    name: Build iOS IPA
+    needs: detect-build
+    if: needs.detect-build.outputs.build_ipa == 'true'
+    runs-on: macos-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.x'
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build iOS (no codesign)
+        run: flutter build ipa --release --no-codesign
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dark-flag-release-ipa
+          path: build/ios/ipa/*.ipa
+          retention-days: 30
+
+  summary:
+    name: Build Summary
+    needs: [detect-build, build-apk, build-ipa]
+    if: always() && needs.detect-build.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Build results
+        env:
+          APK_REQUESTED: ${{ needs.detect-build.outputs.build_apk }}
+          IPA_REQUESTED: ${{ needs.detect-build.outputs.build_ipa }}
+          APK_RESULT: ${{ needs.build-apk.result }}
+          IPA_RESULT: ${{ needs.build-ipa.result }}
+        run: |
+          echo "## Build Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$APK_REQUESTED" = "true" ]; then
+            if [ "$APK_RESULT" = "success" ]; then
+              echo "- APK: Success" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "- APK: Failed ($APK_RESULT)" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+
+          if [ "$IPA_REQUESTED" = "true" ]; then
+            if [ "$IPA_RESULT" = "success" ]; then
+              echo "- IPA: Success" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "- IPA: Failed ($IPA_RESULT)" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
