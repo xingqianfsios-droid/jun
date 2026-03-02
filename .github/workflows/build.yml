@@ -141,34 +141,145 @@ jobs:
           path: build/ios/ipa/*.ipa
           retention-days: 30
 
-  summary:
-    name: Build Summary
+  release-notify:
+    name: Release & Notify
     needs: [detect-build, build-apk, build-ipa]
-    if: always() && needs.detect-build.outputs.should_build == 'true'
+    if: always() && needs.detect-build.outputs.should_build == 'true' && (needs.build-apk.result == 'success' || needs.build-ipa.result == 'success')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - name: Build results
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download APK artifact
+        if: needs.build-apk.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: dark-flag-release-apk
+          path: artifacts/apk
+
+      - name: Download IPA artifact
+        if: needs.build-ipa.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: dark-flag-release-ipa
+          path: artifacts/ipa
+
+      - name: Create GitHub Release
+        id: release
         env:
-          APK_REQUESTED: ${{ needs.detect-build.outputs.build_apk }}
-          IPA_REQUESTED: ${{ needs.detect-build.outputs.build_ipa }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          COMMIT_SHA: ${{ github.sha }}
+          ACTOR: ${{ github.actor }}
+          BRANCH: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          TAG="build-${RUN_NUMBER}"
+          TITLE="Build #${RUN_NUMBER}"
+          FIRST_LINE=$(echo "$COMMIT_MSG" | head -1)
+          NOTES="**Triggered by:** ${ACTOR}
+          **Branch:** ${BRANCH}
+          **Commit:** \`${COMMIT_SHA}\`
+          **Message:** ${FIRST_LINE}"
+
+          # Collect release assets
+          FILES=""
+          if [ -f artifacts/apk/app-release.apk ]; then
+            FILES="$FILES artifacts/apk/app-release.apk"
+          fi
+          for ipa in artifacts/ipa/*.ipa; do
+            if [ -f "$ipa" ]; then
+              FILES="$FILES $ipa"
+            fi
+          done
+
+          # Create release with assets
+          gh release create "$TAG" $FILES \
+            --title "$TITLE" \
+            --notes "$NOTES" \
+            --latest
+
+          # Output release URL
+          RELEASE_URL="${REPO_URL}/releases/tag/${TAG}"
+          echo "release_url=$RELEASE_URL" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Build summary
+        env:
           APK_RESULT: ${{ needs.build-apk.result }}
           IPA_RESULT: ${{ needs.build-ipa.result }}
+          RELEASE_URL: ${{ steps.release.outputs.release_url }}
         run: |
           echo "## Build Summary" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- APK: $APK_RESULT" >> "$GITHUB_STEP_SUMMARY"
+          echo "- IPA: $IPA_RESULT" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Release:** $RELEASE_URL" >> "$GITHUB_STEP_SUMMARY"
 
-          if [ "$APK_REQUESTED" = "true" ]; then
-            if [ "$APK_RESULT" = "success" ]; then
-              echo "- APK: Success" >> "$GITHUB_STEP_SUMMARY"
-            else
-              echo "- APK: Failed ($APK_RESULT)" >> "$GITHUB_STEP_SUMMARY"
-            fi
+      - name: Notify Slack
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          APK_RESULT: ${{ needs.build-apk.result }}
+          IPA_RESULT: ${{ needs.build-ipa.result }}
+          RELEASE_URL: ${{ steps.release.outputs.release_url }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          ACTOR: ${{ github.actor }}
+          BRANCH: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          if [ -z "$SLACK_WEBHOOK_URL" ]; then
+            echo "SLACK_WEBHOOK_URL not configured, skipping Slack notification"
+            exit 0
           fi
 
-          if [ "$IPA_REQUESTED" = "true" ]; then
-            if [ "$IPA_RESULT" = "success" ]; then
-              echo "- IPA: Success" >> "$GITHUB_STEP_SUMMARY"
-            else
-              echo "- IPA: Failed ($IPA_RESULT)" >> "$GITHUB_STEP_SUMMARY"
-            fi
+          # Build status line
+          STATUS_LINES=""
+          if [ "$APK_RESULT" = "success" ]; then
+            STATUS_LINES="${STATUS_LINES}:white_check_mark: APK 构建成功\n"
+          elif [ "$APK_RESULT" = "skipped" ]; then
+            STATUS_LINES="${STATUS_LINES}:next_track_button: APK 未请求\n"
+          else
+            STATUS_LINES="${STATUS_LINES}:x: APK 构建失败\n"
           fi
+
+          if [ "$IPA_RESULT" = "success" ]; then
+            STATUS_LINES="${STATUS_LINES}:white_check_mark: IPA 构建成功\n"
+          elif [ "$IPA_RESULT" = "skipped" ]; then
+            STATUS_LINES="${STATUS_LINES}:next_track_button: IPA 未请求\n"
+          else
+            STATUS_LINES="${STATUS_LINES}:x: IPA 构建失败\n"
+          fi
+
+          # Safely extract first line of commit message
+          FIRST_LINE=$(echo "$COMMIT_MSG" | head -1)
+
+          # Build JSON payload safely using jq
+          PAYLOAD=$(jq -n \
+            --arg title "Dark Flag Build #${RUN_NUMBER}" \
+            --arg actor "$ACTOR" \
+            --arg branch "$BRANCH" \
+            --arg commit "$FIRST_LINE" \
+            --arg status "$STATUS_LINES" \
+            --arg url "$RELEASE_URL" \
+            '{
+              blocks: [
+                {type: "header", text: {type: "plain_text", text: $title}},
+                {type: "section", fields: [
+                  {type: "mrkdwn", text: ("*触发者:*\n" + $actor)},
+                  {type: "mrkdwn", text: ("*分支:*\n" + $branch)}
+                ]},
+                {type: "section", text: {type: "mrkdwn", text: ("*Commit:* " + $commit)}},
+                {type: "section", text: {type: "mrkdwn", text: $status}},
+                {type: "actions", elements: [
+                  {type: "button", text: {type: "plain_text", text: "Download Release"}, url: $url, style: "primary"}
+                ]}
+              ]
+            }')
+
+          curl -s -X POST "$SLACK_WEBHOOK_URL" \
+            -H 'Content-Type: application/json' \
+            -d "$PAYLOAD"
